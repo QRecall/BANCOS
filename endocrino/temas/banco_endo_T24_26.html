@@ -1,0 +1,997 @@
+<!--
+=============================================================
+  MOTOR BANCO MIR — v10
+  Novedades respecto a v9:
+  - Numeración correlativa fija por sección (no se mezcla)
+  - Badge neutro en pestaña "Todos" + mezcla real inter-secciones
+  - Temporizador sticky editable en header (play/pausa/reset)
+  - Buscador de texto en tiempo real
+  - Modo repaso rápido (muestra RC + explicación directamente)
+  - Estadísticas de errores recurrentes entre sesiones
+=============================================================
+-->
+<!DOCTYPE html>
+<html lang="es" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title id="page-title">Banco MIR</title>
+<style>
+:root{
+  --bg:#f4f3ef;--surf:#fff;--bd:#e5e5e5;--bd2:#ddd;
+  --txt:#1a1a1a;--txt2:#555;--txt3:#999;--txt4:#666;
+  --hdr:#1a1a1a;--hdr-t:#fff;
+  --ok-bg:#e6f9ef;--ok-t:#0b6e52;--ok-bd:#2da060;
+  --ko-bg:#fdecea;--ko-t:#b91c1c;--ko-bd:#d94f45;
+  --sc-ok:#dcf5ed;--sc-ko:#fdecea;--sc-rem:#f0f0f0;--sc-rem-t:#666;
+  --exp:#fffbe6;--exp-bd:#f0c04a;--exp-t:#5a4500;
+  --prog:#e5e5e5;--prog-fill:#1a56db;
+  --star:#ccc;--star-on:#f59e0b;
+  --hint:#fafafa;--hint-bd:#eee;
+  --tab-bd:#ddd;--tab-t:#555;
+  --all-bg:#e8f0fe;--all-t:#1a56db;--all-bd:#1a56db;
+  --fab:#1a1a1a;--fab-t:#fff;
+  --nota-btn-t:#1a56db;--nota-btn-bd:#1a56db;--nota-btn-bg:var(--surf);
+  --timer-bg:#222;--timer-t:#fff;--timer-danger:#ef4444;
+}
+[data-theme="dark"]{
+  --bg:#0f0f1a;--surf:#1e1e30;--bd:#2a2a45;--bd2:#333355;
+  --txt:#e8e8f0;--txt2:#aaa;--txt3:#555;--txt4:#888;
+  --hdr:#0a0a14;--hdr-t:#e8e8f0;
+  --ok-bg:#0b3020;--ok-t:#4ade80;--ok-bd:#166534;
+  --ko-bg:#2d0a0a;--ko-t:#f87171;--ko-bd:#7f1d1d;
+  --sc-ok:#0b3020;--sc-ko:#2d0a0a;--sc-rem:#252540;--sc-rem-t:#aaa;
+  --exp:#1a1500;--exp-bd:#a37f10;--exp-t:#d4b84a;
+  --prog:#2a2a45;--prog-fill:#60a5fa;
+  --star:#444;--star-on:#f59e0b;
+  --hint:#1a1a2e;--hint-bd:#2a2a45;
+  --tab-bd:#2a2a45;--tab-t:#aaa;
+  --all-bg:#1a2a4a;--all-t:#60a5fa;--all-bd:#3b82f6;
+  --fab:#2a2a50;--fab-t:#e8e8f0;
+  --nota-btn-t:#60a5fa;--nota-btn-bd:#3b82f6;--nota-btn-bg:var(--surf);
+  --timer-bg:#1a1a2e;--timer-t:#e8e8f0;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:var(--bg);color:var(--txt);min-height:100vh;transition:background .25s,color .25s}
+
+/* ── Header ── */
+header{background:var(--hdr);color:var(--hdr-t);padding:9px 16px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;position:sticky;top:0;z-index:100}
+header h1{font-size:13.5px;font-weight:600;white-space:nowrap}
+.hright{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.hmeta{font-size:11px;color:#888}
+.hbtn{background:none;border:none;cursor:pointer;font-size:16px;line-height:1;padding:3px 5px;border-radius:5px;transition:background .15s;color:var(--hdr-t)}
+.hbtn:hover{background:rgba(255,255,255,.12)}
+.sbadge{font-size:11px;padding:3px 9px;border-radius:5px;font-weight:500}
+.sbadge.ok{background:#15803d;color:#dcfce7}.sbadge.warn{background:#92400e;color:#fef3c7}
+
+/* ── Temporizador ── */
+#timer-wrap{display:flex;align-items:center;gap:4px;background:var(--timer-bg);border-radius:7px;padding:3px 8px;border:1px solid rgba(255,255,255,.1)}
+#timer-display{font-size:13px;font-weight:700;font-family:monospace;color:var(--timer-t);min-width:58px;text-align:center;cursor:pointer;border-radius:3px;padding:1px 3px}
+#timer-display:hover{background:rgba(255,255,255,.08)}
+#timer-display.editing{background:rgba(255,255,255,.15);outline:none;color:var(--timer-t)}
+#timer-display.danger{color:var(--timer-danger)}
+#timer-wrap button{background:none;border:none;cursor:pointer;color:rgba(255,255,255,.7);font-size:12px;padding:1px 3px;border-radius:3px;line-height:1}
+#timer-wrap button:hover{background:rgba(255,255,255,.12);color:#fff}
+
+/* ── Barra de progreso ── */
+#prog-wrap{height:3px;background:var(--prog);position:sticky;top:40px;z-index:99}
+#prog-bar{height:100%;background:var(--prog-fill);width:0%;transition:width .4s}
+
+/* ── Contenedor ── */
+.container{max-width:820px;margin:0 auto;padding:16px 12px}
+
+/* ── Buscador ── */
+.search-wrap{position:relative;margin-bottom:13px}
+.search-wrap input{width:100%;padding:8px 34px 8px 12px;border:1.5px solid var(--bd2);border-radius:8px;font-size:13px;background:var(--surf);color:var(--txt);outline:none;transition:border-color .15s}
+.search-wrap input:focus{border-color:var(--prog-fill)}
+.search-clear{position:absolute;right:9px;top:50%;transform:translateY(-50%);background:none;border:none;cursor:pointer;color:var(--txt3);font-size:16px;display:none;line-height:1}
+#search-count{font-size:11px;color:var(--txt3);margin-top:4px;display:none}
+
+/* ── Modo repaso ── */
+.mode-bar{display:flex;gap:6px;margin-bottom:12px;align-items:center}
+.mode-btn{padding:5px 12px;border:1.5px solid var(--bd2);border-radius:7px;cursor:pointer;font-size:12px;font-weight:500;background:var(--surf);color:var(--txt2);transition:all .15s}
+.mode-btn:hover{border-color:#999}
+.mode-btn.on{background:var(--all-bg);color:var(--all-t);border-color:var(--all-bd)}
+
+/* ── Tabs ── */
+.tabs{display:flex;gap:7px;margin-bottom:13px;flex-wrap:wrap}
+.tab{padding:7px 14px;border:1.5px solid var(--tab-bd);border-radius:8px;cursor:pointer;font-size:12.5px;font-weight:500;background:var(--surf);color:var(--tab-t);transition:all .15s}
+.tab:hover{border-color:#999;color:var(--txt)}
+.tab.t-all.on{background:var(--all-bg);color:var(--all-t);border-color:var(--all-bd)}
+
+/* ── Score global ── */
+.ph-global{background:var(--surf);border-radius:10px;border:1px solid var(--bd);padding:10px 15px;margin-bottom:10px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border-left:4px solid var(--prog-fill)}
+.score-row{display:flex;gap:7px;align-items:center;flex-wrap:wrap}
+.sc{font-size:12px;font-weight:600;padding:3px 9px;border-radius:6px}
+.sc.ok{background:var(--sc-ok);color:var(--ok-t)}.sc.ko{background:var(--sc-ko);color:var(--ko-t)}.sc.rem{background:var(--sc-rem);color:var(--sc-rem-t)}
+
+/* ── Acciones ── */
+.global-actions{display:none;margin-bottom:10px;gap:7px;flex-wrap:wrap;align-items:center}
+.container[data-tab="all"] .global-actions{display:flex}
+.sec-actions{margin:6px 0 15px;display:flex;gap:7px;flex-wrap:wrap}
+.reset-btn{padding:7px 14px;background:var(--fab);color:var(--fab-t);border:none;border-radius:8px;cursor:pointer;font-size:12.5px;font-weight:500;transition:opacity .15s}
+.reset-btn:hover{opacity:.82}
+.nota-btn{padding:7px 14px;background:var(--nota-btn-bg);color:var(--nota-btn-t);border:1.5px solid var(--nota-btn-bd);border-radius:8px;cursor:pointer;font-size:12.5px;font-weight:500;transition:background .15s}
+.nota-btn:hover{background:var(--all-bg)}
+
+/* ── Nota box ── */
+.nota-box,.global-nota-box{margin-top:8px;padding:12px 15px;border-radius:10px;border:2px solid var(--bd2);font-size:13px;line-height:1.7;display:none}
+.nota-box.pass,.global-nota-box.pass{background:var(--ok-bg);border-color:var(--ok-bd);color:var(--ok-t)}
+.nota-box.fail,.global-nota-box.fail{background:var(--ko-bg);border-color:var(--ko-bd);color:var(--ko-t)}
+.nota-score{font-size:26px;font-weight:700;display:block;margin-bottom:4px}
+.nota-detail{font-size:12px;opacity:.85;font-family:monospace}
+
+/* ── Vista revisión ── */
+.review-list{margin-top:12px;border-top:1px solid var(--bd2);padding-top:10px}
+.review-title{font-size:12px;font-weight:700;margin-bottom:9px;color:var(--txt)}
+.review-sec-label{font-size:11.5px;font-weight:700;color:var(--txt3);margin:8px 0 5px;padding-top:6px;border-top:1px solid var(--bd)}
+.review-item{background:var(--surf);border-radius:8px;border:1px solid var(--bd);margin-bottom:7px;overflow:hidden}
+.review-item summary{padding:9px 12px;cursor:pointer;font-size:12.5px;color:var(--txt);list-style:none;display:flex;gap:8px;align-items:flex-start}
+.review-item summary::-webkit-details-marker{display:none}
+.review-item summary::before{content:'▶';font-size:9px;color:var(--txt3);flex-shrink:0;margin-top:4px;transition:transform .18s}
+details[open] summary::before{transform:rotate(90deg)}
+.review-body{padding:0 12px 11px}
+.review-ans{font-size:12px;color:var(--ok-t);margin-bottom:7px;font-weight:500}
+
+/* ── Estadísticas ── */
+.stats-box{margin-top:8px;padding:12px 15px;border-radius:10px;border:1.5px solid var(--bd2);background:var(--surf);display:none}
+.stats-box.show{display:block}
+.stats-title{font-size:12px;font-weight:700;margin-bottom:10px;color:var(--txt)}
+.stats-item{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--bd);font-size:12.5px}
+.stats-item:last-child{border-bottom:none}
+.stats-bar-wrap{flex:1;background:var(--sc-rem);border-radius:4px;height:6px;overflow:hidden}
+.stats-bar{height:100%;background:var(--ko-bd);border-radius:4px;transition:width .4s}
+.stats-n{font-size:11px;color:var(--txt3);white-space:nowrap}
+.stats-q{flex:2;color:var(--txt);font-size:12px;line-height:1.3}
+
+/* ── Panel secciones ── */
+.sec-panel{display:none}.sec-panel.visible{display:block}
+.ph{background:var(--surf);border-radius:10px;border:1px solid var(--bd);padding:10px 14px;margin-bottom:8px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.ph-left{flex:1;display:flex;flex-direction:column;gap:5px}
+.ph-label{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--txt3);margin-bottom:1px}
+.ph-desc{font-size:12px;color:var(--txt4)}
+.fbtn{padding:6px 12px;font-size:12px;font-weight:500;border:1.5px solid var(--bd2);border-radius:8px;cursor:pointer;background:var(--surf);color:var(--txt2);transition:all .15s;white-space:nowrap}
+.fbtn:hover{border-color:#999;color:var(--txt)}.fbtn.on{background:var(--ko-bg);color:#b91c1c;border-color:#f87171}
+.no-failed{display:none;text-align:center;padding:16px;color:var(--txt3);font-size:13px;border:1.5px dashed var(--bd2);border-radius:8px;margin-top:4px}
+.no-failed.show{display:block}
+.no-results{display:none;text-align:center;padding:20px;color:var(--txt3);font-size:13px;border:1.5px dashed var(--bd2);border-radius:8px;margin:8px 0}
+
+/* ── Hint ── */
+.hint{font-size:11px;color:var(--txt3);margin-bottom:15px;padding:7px 11px;background:var(--hint);border-radius:6px;border:1px solid var(--hint-bd)}
+
+/* ── Tarjeta ── */
+.qcard{background:var(--surf);border-radius:10px;border:1px solid var(--bd);margin-bottom:7px;overflow:hidden;transition:box-shadow .15s}
+.qcard:hover{box-shadow:0 2px 8px rgba(0,0,0,.08)}
+.qcard.kb-focus{outline:2px solid var(--prog-fill);outline-offset:-2px}
+.qcard.search-hidden{display:none}
+.qhead{padding:11px 13px;cursor:pointer;display:flex;align-items:flex-start;gap:9px}
+
+/* ── Badge numérico ── */
+.qnum{font-size:11px;font-weight:700;padding:3px 7px;border-radius:5px;white-space:nowrap;flex-shrink:0;margin-top:2px;background:var(--sc-rem);color:var(--sc-rem-t)}
+/* En pestaña "Todos" siempre neutro; en sección aplica color de sección */
+.qnum.sec-colored{background:var(--sec-dim);color:var(--sec-col)}
+
+.qtxt{font-size:13px;line-height:1.5;flex:1}
+.star-btn{background:none;border:none;cursor:pointer;font-size:15px;color:var(--star);padding:0 2px;flex-shrink:0;margin-top:2px;line-height:1;transition:color .15s,transform .15s}
+.star-btn:hover{transform:scale(1.2)}
+.star-btn .si{display:inline}.star-btn .sf{display:none}
+.star-btn.on .si{display:none}.star-btn.on .sf{display:inline;color:var(--star-on)}
+.chev{font-size:15px;color:var(--bd2);flex-shrink:0;margin-top:2px;transition:transform .2s}
+.qhead.open .chev{transform:rotate(180deg)}
+.qbody{display:none;padding:0 13px 13px}.qbody.open{display:block}
+
+/* ── Imagen ── */
+.clinimg-wrap{margin:9px 0 7px;background:#111;border-radius:8px;overflow:hidden;border:1px solid var(--bd2);text-align:center}
+.clinimg{max-width:100%;max-height:340px;object-fit:contain;display:block;margin:0 auto}
+.clinimg-cap{font-size:11px;color:var(--txt3);padding:4px 0 5px;background:var(--hint);border-top:1px solid var(--bd)}
+
+/* ── Opciones ── */
+.opts{list-style:none;margin-top:9px;display:flex;flex-direction:column;gap:5px}
+.opt{padding:9px 12px;border-radius:8px;border:1.5px solid var(--bd2);cursor:pointer;display:flex;align-items:flex-start;gap:9px;color:var(--txt);font-size:13px;line-height:1.45;transition:border-color .12s,background .12s;user-select:none}
+.opt:hover:not(.done){border-color:#999;background:var(--hint)}
+.opt.correct{background:var(--ok-bg);border-color:var(--ok-bd);color:var(--ok-t);font-weight:500;cursor:default}
+.opt.wrong{background:var(--ko-bg);border-color:var(--ko-bd);color:var(--ko-t);cursor:default}
+.opt.done:not(.correct):not(.wrong){cursor:default;opacity:.7}
+.onum{font-size:11px;font-weight:700;flex-shrink:0;margin-top:2px;min-width:15px}
+
+/* ── Modo repaso rápido ── */
+.quick-card{padding:9px 12px;border-radius:8px;border:1.5px solid var(--ok-bd);background:var(--ok-bg);margin-top:8px}
+.quick-rc{font-size:12.5px;font-weight:600;color:var(--ok-t);margin-bottom:6px}
+
+/* ── Explicación ── */
+.expbox{margin-top:10px;padding:10px 12px;background:var(--exp);border-left:4px solid var(--exp-bd);border-radius:0 8px 8px 0;font-size:12.5px;color:var(--exp-t);line-height:1.65}
+.expbox b,.expbox strong{font-weight:600}
+.et{display:block;margin-bottom:4px;font-weight:600;font-size:13px}
+.atag{font-size:10px;padding:2px 6px;border-radius:4px;margin-left:5px;vertical-align:middle}
+.atag.ok{background:var(--sc-ok);color:var(--ok-t)}.atag.ko{background:var(--sc-ko);color:#c0392b}
+
+/* ── All-tab CSS ── */
+.container[data-tab="all"] .ph{display:none!important}
+.container[data-tab="all"] .sec-actions{display:none!important}
+.container[data-tab="all"] .no-failed{display:none!important}
+.container[data-tab="all"] .nota-box{display:none!important}
+.container:not([data-tab="all"]) .global-nota-box{display:none!important}
+.container:not([data-tab="all"]) #stats-global{display:none!important}
+
+/* ── Contadores ✓ ✗ ○ pulsables: filtran las preguntas ── */
+.sc.ok,.sc.ko,.sc.rem{cursor:pointer;user-select:none;-webkit-user-select:none;transition:box-shadow .15s}
+.sc.ok:hover,.sc.ko:hover,.sc.rem:hover{box-shadow:0 0 0 1px var(--bd2)}
+.sc.ok.on{box-shadow:0 0 0 1.5px var(--ok-t)}
+.sc.ko.on{box-shadow:0 0 0 1.5px var(--ko-t)}
+.sc.rem.on{box-shadow:0 0 0 1.5px var(--sc-rem-t)}
+.qcard.rem-hidden{display:none!important}
+.no-rem{display:none;text-align:center;padding:16px;color:var(--txt3);font-size:13px;border:1.5px dashed var(--bd2);border-radius:8px;margin-top:4px}
+</style>
+</head>
+<body>
+<header>
+  <h1 id="h-tit">Banco MIR</h1>
+  <div class="hright">
+    <span class="hmeta" id="h-meta"></span>
+    <!-- Temporizador -->
+    <div id="timer-wrap" title="Haz clic en el tiempo para editar">
+      <span id="timer-display">0:00:00</span>
+      <button id="btn-tplay" onclick="timerToggle()" title="Play/Pausa">▶</button>
+      <button onclick="timerReset()" title="Reset">↺</button>
+    </div>
+    <button class="hbtn" id="btn-dark" onclick="toggleDark()" title="Modo oscuro">🌙</button>
+    <span id="save-badge" class="sbadge"></span>
+  </div>
+</header>
+<div id="prog-wrap"><div id="prog-bar"></div></div>
+
+<div class="container" id="main-cont" data-tab="all">
+  <!-- Buscador -->
+  <div class="search-wrap">
+    <input type="text" id="search-input" placeholder="🔍 Buscar en enunciados..." oninput="onSearch(this.value)">
+    <button class="search-clear" id="search-clear" onclick="clearSearch()">✕</button>
+  </div>
+  <div id="search-count"></div>
+
+  <!-- Modo -->
+  <div class="mode-bar">
+    <span style="font-size:11.5px;color:var(--txt3);font-weight:600">MODO:</span>
+    <button class="mode-btn on" id="mode-test" onclick="setMode('test')">📝 Test</button>
+    <button class="mode-btn" id="mode-quick" onclick="setMode('quick')">⚡ Repaso rápido</button>
+    <button class="mode-btn" id="btn-stars" onclick="filterStarred()" style="margin-left:auto;border-color:#f59e0b;color:#b45309">⭐ Marcadas</button>
+    <button class="mode-btn" id="btn-stats" onclick="toggleStats()">📊 Errores</button>
+  </div>
+
+  <!-- Stats globales -->
+  <div class="stats-box" id="stats-global"></div>
+
+  <!-- Tabs -->
+  <div class="tabs" id="tabs-wrap"></div>
+
+  <!-- Score global -->
+  <div class="ph-global">
+    <div class="ph-left">
+      <span class="ph-desc" id="ph-gdesc"></span>
+      <div class="score-row">
+        <span class="sc ok" id="sc-ok-all">✓ 0</span>
+        <span class="sc ko" id="sc-ko-all">✗ 0</span>
+        <span class="sc rem" id="sc-rem-all">○ 0</span>
+      </div>
+    </div>
+  </div>
+  <div class="global-actions">
+    <button class="reset-btn" onclick="resetAll()">↺ Reiniciar y mezclar</button>
+    <button class="nota-btn" onclick="calcNotaAll()">✎ Calcular nota global</button>
+  </div>
+  <div class="global-nota-box" id="nota-all"></div>
+  <p class="hint">💡 <b>1–5</b> responde · <b>↑↓</b> navega · <b>S</b> marca ⭐ · Progreso guardado automáticamente</p>
+
+  <div id="panels-wrap"></div>
+</div>
+
+<script>
+/* ═══════════════════════════════════════ MOTOR v10 ═══════════════════════════════════════ */
+
+var KEY=/*__KEY__*/'endo_T24_26_obesidad_v1';
+var META=/*__META_JSON__*/{"titulo": "Endocrino · T24-26 Enfermedad crónica basada en la adiposidad (obesidad)", "subtitulo": "Temas 24-26 · Endocrinología (5.º)", "examen": "Temas 24-26 · preguntas estilo examen", "secciones": {"concepto": {"label": "Concepto y fisiopatología", "emoji": "🧬", "color": "#1F618D", "desc": "epidemiología · tejido adiposo disfuncional · complicaciones · síndrome metabólico · hambre y saciedad", "colorDim": "#1F618D22"}, "diagnostico": {"label": "Diagnóstico y clasificación", "emoji": "📏", "color": "#7D3C98", "desc": "IMC · cintura · cintura/altura · composición corporal · EASO · ABCD · Edmonton", "colorDim": "#7D3C9822"}, "evaluacion": {"label": "Evaluación clínica y obesidad genética", "emoji": "🩺", "color": "#117A65", "desc": "fármacos obesogénicos · formas monogénicas · setmelanotida · síndromes · remisión", "colorDim": "#117A6522"}, "estilo": {"label": "Objetivos y estilo de vida", "emoji": "🥗", "color": "#B9770E", "desc": "metas de pérdida · dieta mediterránea · restricción calórica · ejercicio · adaptación hormonal", "colorDim": "#B9770E22"}, "farmacos": {"label": "Tratamiento farmacológico", "emoji": "💊", "color": "#A93226", "desc": "indicación · orlistat · arGLP-1 · tirzepatida · efectos adversos · contraindicaciones", "colorDim": "#A9322622"}, "cirugia": {"label": "Cirugía bariátrica", "emoji": "🏥", "color": "#283747", "desc": "indicaciones · candidatos · técnicas · mecanismos · complicaciones · reganancia", "colorDim": "#28374722"}}};
+var D=/*__D_JSON__*/{"concepto": [{"n": "1", "noShuffle": false, "img": null, "q": "Según las diapositivas, ¿qué prevalencia actual de obesidad (IMC ≥30 kg/m²) hay en los adultos en España?", "o": ["8–12 %", "22,9–28 %", "36,2 %", "40–45 %"], "c": 2, "e": "La prevalencia actual de obesidad en España es del <b>22,9–28 %</b>; el 36,2 % corresponde al <b>sobrepeso</b>. Si no se actúa, el 37 % de los adultos tendrá obesidad en 2035. Fuente: diapositivas del tema · Epidemiología"}, {"n": "2", "noShuffle": false, "img": null, "q": "¿Qué cambio de adipocinas caracteriza la inflamación crónica de bajo grado del tejido adiposo disfuncional?", "o": ["Resistencia a leptina, menos adiponectina y más TNF-α", "Déficit de leptina, más adiponectina y menos IL-6", "Más sensibilidad a leptina, más adiponectina y menos TNF-α", "Sensibilidad a leptina normal y menos citocinas"], "c": 1, "e": "El tejido adiposo disfuncional pierde capacidad de almacenar lípidos (lipotoxicidad en músculo, hígado y páncreas) y genera inflamación: <b>resistencia a leptina, menos adiponectina y más TNF-α</b> y citocinas. Fuente: diapositivas del tema · Fisiopatología"}, {"n": "3", "noShuffle": false, "img": null, "q": "¿Cuál de estas complicaciones de la obesidad se clasifica como biomecánica (por exceso de masa grasa)?", "o": ["Esteatosis hepática metabólica", "Dislipemia aterogénica", "Síndrome de ovario poliquístico", "Apnea obstructiva del sueño"], "c": 4, "e": "Las complicaciones <b>biomecánicas</b> derivan del exceso de masa: <b>apnea obstructiva del sueño</b>, hipoventilación, artrosis, reflujo… La esteatosis y la dislipemia son cardiometabólicas; el SOP pertenece a esteroides sexuales y fertilidad. Fuente: diapositivas del tema · Complicaciones"}, {"n": "4", "noShuffle": false, "img": null, "q": "¿Qué definición de síndrome metabólico exige obligatoriamente obesidad central?", "o": ["OMS, 1998", "NCEP ATP III, 2001", "Reaven, 1988", "IDF, 2005"], "c": 4, "e": "La <b>IDF (2005)</b> exige obesidad central (cintura ≥94 cm en varones y ≥80 cm en mujeres europeos) más ≥2 criterios; NCEP ATP III pide ≥3 de 5 sin componente obligatorio y la OMS parte de la resistencia a la insulina. Fuente: diapositivas del tema · Síndrome metabólico"}, {"n": "5", "noShuffle": false, "img": null, "q": "Según el metaanálisis de 87 estudios, ¿cuánto aumenta el síndrome metabólico la mortalidad cardiovascular?", "o": ["RR 1,15", "RR 1,58", "RR 2,40", "RR 5,10"], "c": 3, "e": "El síndrome metabólico <b>duplica la mortalidad cardiovascular (RR 2,40)</b> y eleva un 58 % la mortalidad total (RR 1,58), que es el distractor tentador. Fuente: diapositivas del tema · Síndrome metabólico"}, {"n": "6", "noShuffle": false, "img": null, "q": "En el síndrome cardiorrenal metabólico (primera guía, 2026), la etapa 1 corresponde a:", "o": ["Ausencia de factores de riesgo, con prevención primordial", "Exceso de adiposidad disfuncional, previo a la enfermedad", "Enfermedad cardiovascular clínica ya establecida", "Enfermedad renal crónica asociada a diabetes tipo 2"], "c": 2, "e": "En el continuum CRM, la <b>etapa 1 es el exceso de adiposidad disfuncional</b>, previo a la enfermedad; en el estadio 0 se hace prevención primordial. La guía estadifica de 0 a 4. Fuente: diapositivas del tema · Síndrome cardiorrenal metabólico"}, {"n": "7", "noShuffle": false, "img": null, "q": "Según el esquema de regulación del hambre, la ghrelina gástrica actúa en el hipotálamo:", "o": ["Estimulando las neuronas AgRP/NPY, con efecto orexígeno", "Estimulando las neuronas POMC, con efecto anorexígeno", "Inhibiendo las neuronas AgRP/NPY, con efecto anorexígeno", "Activando directamente los receptores MC4R"], "c": 1, "e": "La <b>ghrelina</b> (sube con el ayuno) <b>estimula AgRP/NPY</b>: más hambre y menos gasto energético. La leptina inhibe AgRP/NPY y estimula POMC → α-MSH, que activa MC4R (efecto anorexígeno). Fuente: diapositivas del tema · Regulación del hambre y la saciedad"}], "diagnostico": [{"n": "1", "noShuffle": false, "img": null, "q": "Mujer de 45 años que pesa 98 kg y mide 1,63 m. Según la OMS, presenta:", "o": ["Sobrepeso", "Obesidad grado I", "Obesidad grado II", "Obesidad grado III"], "c": 3, "e": "IMC = peso/talla² = 98/1,63² ≈ <b>36,9 kg/m²</b>, en el rango 35 a <40: <b>obesidad grado II</b>. El grado I es 30 a <35 y el grado III, ≥40. Fuente: diapositivas del tema · Definición de obesidad"}, {"n": "2", "noShuffle": false, "img": null, "q": "Entre los 2 y los 18 años, ¿qué IMC define obesidad?", "o": ["≥ P75 para la edad", "≥ P85 para la edad", "≥ P90 para la edad", "≥ P95 para la edad"], "c": 4, "e": "En niños y adolescentes, el sobrepeso es IMC ≥P85 a <P95 y la <b>obesidad, IMC ≥P95</b> para la edad; ≥120 % del P95 es grado II y ≥140 %, grado III. Fuente: diapositivas del tema · Definición de obesidad"}, {"n": "3", "noShuffle": false, "img": null, "q": "¿Qué perímetro de cintura define un riesgo MUY aumentado en una mujer?", "o": ["≥ 80 cm", "≥ 88 cm", "≥ 94 cm", "≥ 102 cm"], "c": 2, "e": "En mujeres, la cintura ≥80 cm indica riesgo aumentado y <b>≥88 cm, riesgo muy aumentado</b>; en hombres los cortes son ≥94 y ≥102 cm. Fuente: diapositivas del tema · Perímetro de cintura y cociente cintura/altura"}, {"n": "4", "noShuffle": false, "img": null, "q": "¿Qué índice se considera el estándar clínico óptimo actual, sin puntos de corte ajustados por sexo o raza?", "o": ["Perímetro de cintura", "A Body Shape Index (ABSI)", "Cociente cintura/cadera", "Relación cintura-estatura"], "c": 4, "e": "La <b>relación cintura-estatura (WHtR)</b> es el estándar clínico óptimo: corte de 0,5 en ambos sexos. El ABSI predice muy bien la mortalidad, pero su cálculo es complejo; la cintura penaliza a las personas altas. Fuente: diapositivas del tema · Perímetro de cintura y cociente cintura/altura"}, {"n": "5", "noShuffle": false, "img": null, "q": "¿Cuál es una limitación del IMC según el tema?", "o": ["Su coste es elevado", "Es poco reproducible", "Está influido por la altura", "No sirve para el cribado inicial"], "c": 3, "e": "El IMC es simple, barato, reproducible y útil para el cribado inicial, pero es una <b>medida indirecta</b>, no informa de la distribución de la grasa y <b>está influido por la altura</b>. Fuente: diapositivas del tema · Índice de masa corporal"}, {"n": "6", "noShuffle": false, "img": null, "q": "¿Cuál es la técnica de elección para valorar la mioesteatosis?", "o": ["Resonancia magnética", "Densitometría (DXA)", "Bioimpedancia (BIA)", "Ecografía nutricional"], "c": 1, "e": "La <b>RM</b> (secuencias Dixon, fracción grasa) es la técnica de elección para la mioesteatosis. La DXA es la referencia clínica de masa grasa y ósea, pero no detecta la mioesteatosis. Fuente: diapositivas del tema · Técnicas morfológicas"}, {"n": "7", "noShuffle": false, "img": null, "q": "Varón de 50 años con IMC 27 kg/m², cociente cintura/altura 0,56 y SAHS que requiere CPAP. Según la EASO:", "o": ["Tiene sobrepeso, porque el IMC no llega a 30", "Tiene obesidad: adiposidad de alto riesgo con complicación", "Tiene obesidad solo si la cintura supera 102 cm", "No puede diagnosticarse obesidad sin una DXA"], "c": 2, "e": "La EASO diagnostica obesidad con IMC ≥30 o con <b>IMC ≥25 y cintura/altura ≥0,5 más deterioro médico, funcional o psicológico</b> o complicaciones (aquí, el SAHS). Fuente: diapositivas del tema · Diagnóstico de obesidad"}, {"n": "8", "noShuffle": false, "img": null, "q": "En la clasificación ABCD, una obesidad agravada por corticoides o por inmovilización se codifica como:", "o": ["A.3", "A.1", "A.2", "D.1"], "c": 1, "e": "Dimensión A (fisiopatología): A.1 multifactorial sin causa principal, A.2 alteración genética identificable y <b>A.3 agravada por causas endocrinas, fármacos o inmovilización</b>. D es la gravedad de las complicaciones. Fuente: diapositivas del tema · Clasificación ABCD"}, {"n": "9", "noShuffle": false, "img": null, "q": "Mujer con obesidad, DM2 y SAHS en tratamiento y ansiedad moderada, sin daño de órganos. ¿En qué etapa de Edmonton está?", "o": ["Etapa 1", "Etapa 2", "Etapa 3", "Etapa 4"], "c": 2, "e": "Edmonton se asigna por la complicación más grave: <b>comorbilidades establecidas que requieren tratamiento</b> (HTA, DM2, SAHS…) y síntomas psicológicos moderados = <b>etapa 2</b>. La etapa 3 exige daño significativo de órganos (infarto, insuficiencia cardiaca). Fuente: diapositivas del tema · Estadiaje de Edmonton"}], "evaluacion": [{"n": "1", "noShuffle": false, "img": null, "q": "¿Qué antidepresivo es una alternativa neutra para el peso en una persona con obesidad?", "o": ["Bupropión", "Paroxetina", "Mirtazapina", "Amitriptilina"], "c": 1, "e": "IMAO, amitriptilina, nortriptilina, paroxetina y mirtazapina pueden aumentar el peso; la alternativa neutra es el <b>bupropión</b>. Fuente: diapositivas del tema · Fármacos que aumentan el peso"}, {"n": "2", "noShuffle": false, "img": null, "q": "¿Qué antidiabético favorece la ganancia de peso?", "o": ["Dapagliflozina", "Pioglitazona", "Metformina", "Tirzepatida"], "c": 2, "e": "Insulina, sulfonilureas y <b>pioglitazona</b> pueden aumentar el peso; metformina, arGLP-1, tirzepatida e iSGLT2 (como la dapagliflozina) son neutros o adelgazan. Fuente: diapositivas del tema · Fármacos que aumentan el peso"}, {"n": "3", "noShuffle": false, "img": null, "q": "¿Qué dato orienta a una obesidad de causa genética?", "o": ["Inicio en la menopausia con aumento de cintura", "Ganancia de peso progresiva tras dejar de fumar", "Aumento de peso tras iniciar insulina en la DM2", "Inicio antes de los 5 años con hiperfagia"], "c": 4, "e": "Se sospecha obesidad genética ante <b>inicio antes de los 5 años</b>, obesidad grave (IMC >120 % del P95) refractaria, <b>hiperfagia</b>, déficits endocrinos o signos extraendocrinos. Las demás son desencadenantes o causas iatrogénicas. Fuente: diapositivas del tema · Obesidad genética"}, {"n": "4", "noShuffle": false, "img": null, "q": "Niño de 6 años con obesidad grave desde los 2, fenotipo «big-boned» e hiperinsulinemia, sin otros déficits hormonales. ¿Qué sospecha?", "o": ["Déficit de leptina", "Déficit de POMC", "Déficit de MC4R", "Déficit de PCSK1"], "c": 3, "e": "El <b>déficit de MC4R</b> (3 % de la obesidad infantil) da fenotipo «big-boned» por hiperinsulinemia, sin otros déficits hormonales; responde a arGLP-1 y la setmelanotida no está aprobada. Fuente: diapositivas del tema · Formas monogénicas"}, {"n": "5", "noShuffle": false, "img": null, "q": "¿Qué déficit monogénico asocia insuficiencia suprarrenal, pelo rojo y piel pálida?", "o": ["POMC", "PCSK1", "Receptor de leptina", "MC4R"], "c": 1, "e": "El <b>déficit de POMC</b> cursa con insuficiencia suprarrenal, pelo rojo y piel pálida; con setmelanotida el 80 % pierde ≥10 % del peso. PCSK1 también da insuficiencia suprarrenal, pero con diarrea malabsortiva y diabetes insípida. Fuente: diapositivas del tema · Formas monogénicas"}, {"n": "6", "noShuffle": false, "img": null, "q": "¿En cuál de estas situaciones está aprobada la setmelanotida desde los 2 años?", "o": ["Déficit de MC4R", "Síndrome de Bardet-Biedl", "Síndrome de Prader-Willi", "Déficit de leptina (LEP)"], "c": 2, "e": "La setmelanotida (agonista de MC4R) está aprobada desde los 2 años en déficits de <b>LEPR, POMC, PCSK1 y síndrome de Bardet-Biedl</b>. En MC4R no está aprobada y el déficit de leptina se trata con metreleptina. Fuente: diapositivas del tema · Obesidad genética"}, {"n": "7", "noShuffle": false, "img": null, "q": "Recién nacida con hipotonía marcada que, a partir de los 2-3 años, desarrolla hiperfagia y obesidad. ¿Qué síndrome sospecha?", "o": ["Prader-Willi", "Alström", "Bardet-Biedl", "Déficit de MC4R"], "c": 1, "e": "El <b>Prader-Willi</b> (1 de cada 15.000-30.000) cursa con <b>hipotonía neonatal y después hiperfagia</b>; se da hormona de crecimiento antes del año. Bardet-Biedl y Alström son ciliopatías con afectación retiniana. Fuente: diapositivas del tema · Síndromes con obesidad"}, {"n": "8", "noShuffle": false, "img": null, "q": "¿Cuál es el principal riesgo vital en el síndrome de Bardet-Biedl?", "o": ["Miocardiopatía dilatada", "Insuficiencia suprarrenal", "Hipoventilación central", "Daño renal"], "c": 4, "e": "El Bardet-Biedl es una ciliopatía con distrofia retiniana y polidactilia cuyo principal riesgo vital es el <b>daño renal</b>. La miocardiopatía dilatada es propia del Alström. Fuente: diapositivas del tema · Síndromes con obesidad"}, {"n": "9", "noShuffle": false, "img": null, "q": "¿Cuál de estas situaciones es criterio de remisión a endocrinología?", "o": ["IMC 31 kg/m² y prediabetes", "IMC 33 kg/m² y artrosis leve de rodilla", "IMC 36 kg/m² e HTA que precisa tres fármacos", "IMC 28 kg/m² y dislipemia tratada con estatina"], "c": 3, "e": "Se remite con IMC ≥40, o con <b>IMC ≥35 y complicaciones mal controladas</b>: DM2 con HbA1c ≥7,5 % pese a iSGLT2 o arGLP-1, <b>HTA con tres o más fármacos</b>, SAHS que no tolera CPAP o SOP con infertilidad. Fuente: diapositivas del tema · Remisión a endocrinología"}], "estilo": [{"n": "1", "noShuffle": false, "img": null, "q": "En el esquema del tema, ¿con qué pérdida de peso se sitúa la remisión de la DM2?", "o": ["0–5 %", "5–10 %", "10–15 %", "Más del 15 %"], "c": 4, "e": "La mejoría es escalonada: hiperglucemia e HTA con 0–5 %; prevención de DM2, SOP y dislipemia con 5–10 %; enfermedad cardiovascular y NASH con 10–15 %; y <b>remisión de la DM2 con >15 %</b>. Fuente: diapositivas del tema · Beneficios de la pérdida de peso"}, {"n": "2", "noShuffle": false, "img": null, "q": "Tras perder peso, ¿qué objetivo fue el que más redujo el riesgo a 10 años de DM2 y de enfermedad cardiovascular aterosclerótica?", "o": ["IMC menor de 27 kg/m²", "Índice cintura-altura menor de 0,53", "Perímetro de cintura menor de 102 cm", "IMC menor de 25 kg/m² (normopeso)"], "c": 2, "e": "En el enfoque por objetivos, el <b>ICA <0,53</b> fue lo que más redujo el riesgo a 10 años de DM2 y ECVA, mientras que el <b>IMC <27</b> fue lo que más redujo el de artrosis de cadera y rodilla. Fuente: diapositivas del tema · Tratamiento por objetivos"}, {"n": "3", "noShuffle": false, "img": null, "q": "¿Qué patrón dietético es el recomendado y redujo los eventos cardiovasculares en PREDIMED?", "o": ["Mediterránea hipocalórica", "Dieta DASH", "Dieta baja en grasas", "Cetogénica (menos de 50 g HC/día)"], "c": 1, "e": "La <b>dieta mediterránea hipocalórica</b> reduce eventos CV (PREDIMED) y tiene mejor adherencia. La baja en grasas mejora el LDL pero <b>no redujo los eventos</b>; la DASH baja la presión y el LDL. Fuente: diapositivas del tema · Dieta"}, {"n": "4", "noShuffle": false, "img": null, "q": "Tras perder peso, ¿cuánto aumenta aproximadamente el apetito por cada kilo perdido?", "o": ["50 kcal/día", "100 kcal/día", "200 kcal/día", "500 kcal/día"], "c": 2, "e": "El apetito aumenta unas <b>100 kcal/día por kilo perdido</b>; por eso un déficit de 500 kcal/día no equivale a 0,5 kg/semana: la pérdida no es lineal. Fuente: diapositivas del tema · Restricción calórica"}, {"n": "5", "noShuffle": false, "img": null, "q": "¿Cuál es la recomendación inicial de actividad aeróbica en la persona con obesidad?", "o": ["≥ 150 min/sem de intensidad moderada en 3–5 sesiones", "≥ 75 min/sem de intensidad vigorosa en 2 sesiones", "≥ 300 min/sem de intensidad alta desde la primera semana", "≥ 60 min/día de alta intensidad"], "c": 1, "e": "Se recomiendan <b>≥150 min/semana de actividad aeróbica moderada en 3–5 sesiones</b>, con aumento gradual hasta 200–300 min, más 2–3 sesiones semanales de fuerza para conservar la masa muscular. Fuente: diapositivas del tema · Ejercicio físico"}, {"n": "6", "noShuffle": false, "img": null, "q": "Ante enfermedad cardiovascular o una capacidad funcional muy baja, la prescripción de ejercicio:", "o": ["Está contraindicada hasta perder un 10 % del peso", "Se limita a ejercicios de fuerza sin carga aeróbica", "No está contraindicada, pero exige más supervisión", "Debe posponerse hasta iniciar un fármaco antiobesidad"], "c": 3, "e": "La enfermedad cardiovascular, los síntomas de alarma o una capacidad funcional muy baja <b>no contraindican el ejercicio</b>: exigen <b>más supervisión</b> o derivación e individualizar modalidad, intensidad y entorno. Fuente: diapositivas del tema · Ejercicio físico"}, {"n": "7", "noShuffle": false, "img": null, "q": "Tras perder peso con dieta, ¿qué hormona AUMENTA durante años y favorece la recuperación del peso?", "o": ["Leptina", "Péptido YY", "Colecistocinina", "Ghrelina"], "c": 4, "e": "Tras la pérdida de peso, <b>ghrelina y GIP suben</b> y leptina, PYY, colecistocinina y amilina bajan durante años; el ejercicio y la terapia conductual mitigan estos cambios. Fuente: diapositivas del tema · Terapia conductual"}], "farmacos": [{"n": "1", "noShuffle": false, "img": null, "q": "Mujer de 52 años con IMC 28 kg/m² e HTA. Tras 6 meses de dieta y ejercicio ha perdido un 2 % del peso. ¿Qué procede?", "o": ["Iniciar un fármaco antiobesidad", "Mantener solo dieta y ejercicio: precisa IMC ≥30", "Plantear cirugía bariátrica", "Prolongar 12 meses más el estilo de vida"], "c": 1, "e": "Están indicados los fármacos con <b>IMC ≥30, o ≥27 con comorbilidades</b>, si el estilo de vida <b>no logra ≥5 % en 3–6 meses</b>. La cirugía exige IMC ≥35 con complicaciones graves o ≥40. Fuente: diapositivas del tema · Tratamiento farmacológico"}, {"n": "2", "noShuffle": false, "img": null, "q": "Tras 12–16 semanas con la dosis máxima tolerada de un fármaco antiobesidad, ¿cuándo debe suspenderse?", "o": ["Si la pérdida es menor del 10 %", "Si la pérdida es menor del 4–5 %", "Si no se alcanza un IMC menor de 25", "Si la pérdida es menor del 15 %"], "c": 2, "e": "En la revisión a las 12–16 semanas se <b>mantiene si pierde ≥4–5 %</b> o frenó una ganancia progresiva, y se <b>suspende si pierde <4–5 %</b> o hay efectos adversos notables. Fuente: diapositivas del tema · Tratamiento farmacológico"}, {"n": "3", "noShuffle": false, "img": null, "q": "¿Qué eficacia mínima exige la FDA a un fármaco antiobesidad?", "o": ["Más del 2 % sobre placebo al año", "Más del 3 % sobre placebo al año", "Más del 5 % sobre placebo al año", "Más del 10 % sobre placebo al año"], "c": 3, "e": "La FDA exige <b>>5 % de pérdida sobre placebo al año</b> y que ≥35 % pierda >5 %. En clínica se prefiere >10 % sobre placebo y que ≥50 % pierda >15 %. Fuente: diapositivas del tema · Tratamiento farmacológico"}, {"n": "4", "noShuffle": false, "img": null, "q": "¿Qué efecto adverso es propio del orlistat por su mecanismo de acción?", "o": ["Retraso del vaciado gástrico", "Menor absorción de vitaminas liposolubles", "Hiperpigmentación cutánea difusa", "Aumento de la presión arterial y la frecuencia cardiaca"], "c": 2, "e": "El <b>orlistat inhibe las lipasas</b> (se absorbe un 30 % menos de grasa): da efectos digestivos en el 15–30 % y <b>menor absorción de vitaminas liposolubles</b>. El retraso del vaciado gástrico es propio de los arGLP-1. Fuente: diapositivas del tema · Fármacos clásicos"}, {"n": "5", "noShuffle": false, "img": null, "q": "¿Cuál es el mecanismo de acción de la tirzepatida?", "o": ["Agonista de GLP-1, GIP y glucagón", "Agonista de GLP-1 combinado con amilina", "Agonista unimolecular de GLP-1 y GIP", "Agonista de GLP-1 y antagonista de GIP"], "c": 3, "e": "La <b>tirzepatida es un agonista unimolecular de GLP-1 y GIP</b>. La retatrutida añade glucagón (triagonista), cagrilintida + semaglutida combina amilina y MariTide asocia GLP-1 con antagonismo de GIP. Fuente: diapositivas del tema · Fármacos aprobados"}, {"n": "6", "noShuffle": false, "img": null, "q": "En una persona con obesidad y enfermedad cardiovascular que prefiere un fármaco oral, ¿qué opción recoge el tema?", "o": ["Orforglipron", "Fentermina + topiramato", "Orlistat", "Semaglutida oral 25 mg"], "c": 4, "e": "Con enfermedad cardiovascular, la opción oral es <b>semaglutida 25 mg</b>, indicada para reducir eventos cardiovasculares; el <b>orforglipron</b> es más cómodo, pero su beneficio cardiovascular <b>no está demostrado</b>. Fuente: diapositivas del tema · arGLP-1 orales"}, {"n": "7", "noShuffle": false, "img": null, "q": "¿Cómo se inicia y escala la tirzepatida en obesidad?", "o": ["0,6 mg al día y +0,6 mg cada semana", "0,25 mg semanal y subir la dosis cada 4 semanas", "2,5 mg semanal y +2,5 mg cada 4 semanas", "5 mg semanal y +5 mg cada 2 semanas"], "c": 3, "e": "Tirzepatida: <b>2,5 mg/semana y +2,5 mg cada 4 semanas</b> hasta 5, 10 o 15 mg. La liraglutida empieza con 0,6 mg/día (+0,6 mg semanales hasta 3 mg) y la semaglutida con 0,25 mg/semana. Fuente: diapositivas del tema · Fármacos incretínicos subcutáneos"}, {"n": "8", "noShuffle": false, "img": null, "q": "En el ensayo SELECT, ¿cuánto redujo semaglutida 2,4 mg los eventos cardiovasculares mayores?", "o": ["−10 %", "−20 %", "−38 %", "−50 %"], "c": 2, "e": "En <b>SELECT</b>, semaglutida 2,4 mg redujo un <b>20 %</b> los eventos cardiovasculares mayores, en gran parte con independencia del peso. El −38 % corresponde a tirzepatida en IC con FE conservada (SUMMIT). Fuente: diapositivas del tema · Beneficios más allá del peso"}, {"n": "9", "noShuffle": false, "img": null, "q": "Ante estreñimiento con un arGLP-1, ¿qué se recomienda?", "o": ["Hidratación y fibra, sin bajar la dosis", "Suspender el fármaco de forma definitiva", "Bajar un escalón de dosis y volver a subir", "Loperamida y dieta astringente sin fibra"], "c": 1, "e": "En el <b>estreñimiento no se baja la dosis</b> (se perdería eficacia): hidratación, más fibra y Plantago ovata, lactulosa o macrogol. Bajar un escalón sirve para náuseas o diarrea; la loperamida, para la diarrea. Fuente: diapositivas del tema · Efectos adversos"}, {"n": "10", "noShuffle": false, "img": null, "q": "Mujer de 40 años con IMC 34 kg/m² e HTA cuyo padre tuvo un carcinoma medular de tiroides. Respecto a los arGLP-1:", "o": ["Están contraindicados por el antecedente familiar", "Pueden usarse vigilando calcitonina y ecografía tiroidea", "Pueden usarse con una titulación más lenta", "Solo puede usarse la liraglutida diaria"], "c": 1, "e": "El <b>antecedente personal o familiar de cáncer medular de tiroides o MEN 2A/2B</b> contraindica los arGLP-1, igual que el embarazo. No se vigila calcitonina ni se hace ecografía tiroidea. Fuente: diapositivas del tema · Contraindicaciones"}, {"n": "11", "noShuffle": false, "img": null, "q": "Al suspender el tratamiento farmacológico, ¿en cuánto tiempo se vuelve aproximadamente al peso inicial?", "o": ["6 meses", "1 año", "2 años", "5 años"], "c": 3, "e": "Al suspender se recuperan unos <b>0,4 kg al mes</b> y se vuelve al peso inicial en <b>unos 2 años</b> (37 estudios); por eso el tratamiento suele ser prolongado. Fuente: diapositivas del tema · Duración del tratamiento"}], "cirugia": [{"n": "1", "noShuffle": false, "img": null, "q": "Varón de 50 años con IMC 33 kg/m², DM2 mal controlada pese a tratamiento intensificado y SAHS grave. Respecto a la cirugía bariátrica:", "o": ["No es candidato: se exige un IMC ≥35 kg/m²", "No es candidato: se exige un IMC ≥40 kg/m²", "Solo cabe un tratamiento endoscópico como puente", "Puede ser candidato por su DM2 mal controlada"], "c": 4, "e": "La cirugía se indica con IMC ≥40, ≥35 con complicaciones graves o <b>IMC 30–34,9 con DM2 mal controlada pese a tratamiento intensificado y otras complicaciones graves</b>. La endoscopia sirve de puente o si se rechaza la cirugía. Fuente: diapositivas del tema · Cirugía bariátrica"}, {"n": "2", "noShuffle": false, "img": null, "q": "¿Cuál de estas situaciones contraindica la cirugía bariátrica?", "o": ["Abuso activo de alcohol", "HbA1c de 7,8 % antes de la cirugía", "Edad de 60 años", "Colecistectomía previa"], "c": 1, "e": "Contraindican la cirugía la enfermedad psiquiátrica grave no controlada, el <b>abuso activo de alcohol</b> u otras drogas, la endocrinopatía causal no tratada o el riesgo quirúrgico inaceptable. No alcanzar HbA1c 6,5–7 % <b>no retrasa</b> la cirugía. Fuente: diapositivas del tema · Valoración de candidatos"}, {"n": "3", "noShuffle": false, "img": "t24_p56", "q": "¿Qué técnica bariátrica representa el esquema (azul: paso del alimento; gris: estómago o intestino excluido)?", "o": ["Gastrectomía vertical", "Bypass gástrico en Y de Roux", "Derivación biliopancreática", "SADI-S"], "c": 2, "e": "El esquema muestra un <b>reservorio gástrico pequeño (unos 30 ml)</b> con el resto del estómago excluido (gris) y un <b>asa alimentaria que salta el duodeno</b>: bypass gástrico en Y de Roux. Fuente: diapositivas del tema · Técnicas de cirugía bariátrica"}, {"n": "4", "noShuffle": false, "img": null, "q": "¿Qué técnica bariátrica es la más usada y precisa revisión en el 20–30 % de los casos por poca pérdida, reganancia o reflujo?", "o": ["Bypass gástrico en Y de Roux", "SADI-S", "Gastrectomía vertical", "Derivación biliopancreática"], "c": 3, "e": "La <b>gastrectomía vertical</b> (reservorio tubular de menos del 25 % del estómago) es la más usada; el 20–30 % necesita revisión por poca pérdida, reganancia o reflujo. Fuente: diapositivas del tema · Técnicas de cirugía bariátrica"}, {"n": "5", "noShuffle": false, "img": null, "q": "¿Qué técnica conlleva mayor riesgo de déficits de micronutrientes?", "o": ["Gastrectomía vertical", "Bypass gástrico en Y de Roux", "SADI-S", "Derivación biliopancreática"], "c": 4, "e": "La <b>derivación biliopancreática o cruce duodenal</b> es muy malabsortiva (canal común de 50–100 cm) y tiene el mayor riesgo de déficits de micronutrientes. El SADI-S tiene menos complicaciones metabólicas que las derivaciones clásicas. Fuente: diapositivas del tema · Técnicas de cirugía bariátrica"}, {"n": "6", "noShuffle": false, "img": null, "q": "Tras la gastrectomía vertical, ¿qué hormona disminuye y contribuye a reducir el apetito?", "o": ["GLP-1", "Péptido YY", "Ghrelina", "Oxintomodulina"], "c": 3, "e": "La <b>gastrectomía vertical reduce la ghrelina</b>; tras el bypass, los alimentos llegan pronto al yeyuno y <b>suben</b> GLP-1, oxintomodulina y PYY. Fuente: diapositivas del tema · Mecanismos de la cirugía bariátrica"}, {"n": "7", "noShuffle": false, "img": null, "q": "¿Cuál es la causa de muerte más frecuente tras la cirugía bariátrica?", "o": ["Tromboembolismo pulmonar", "Dehiscencia de sutura", "Hemorragia", "Hernia interna con obstrucción"], "c": 1, "e": "La mortalidad es del 0,3 % y la causa más frecuente es el <b>tromboembolismo pulmonar</b> (<0,5 %); por eso se hace profilaxis en todos: deambulación precoz, compresión y heparina. Fuente: diapositivas del tema · Complicaciones de la cirugía"}, {"n": "8", "noShuffle": false, "img": null, "q": "¿Cómo se define la reganancia de peso tras la cirugía bariátrica?", "o": ["Peso más de un 5 % por encima del nadir", "Peso más de un 15 % por encima del nadir", "Peso más de un 30 % por encima del nadir", "Cualquier aumento de peso en el primer año"], "c": 2, "e": "Reganancia: <b>IMC >5 kg/m² o peso >15 % por encima del nadir</b>; el estilo de vida es el factor principal. Las opciones son arGLP-1 (semaglutida −9 a −12,9 %) y la cirugía de revisión. Fuente: diapositivas del tema · Reganancia de peso"}, {"n": "9", "noShuffle": false, "img": null, "q": "Pasar de una gastrectomía vertical a un bypass por reflujo incontrolable se denomina:", "o": ["Reversión", "Revisión", "Reintervención", "Conversión"], "c": 4, "e": "La <b>conversión</b> añade una técnica por pérdida insuficiente o reflujo incontrolable (p. ej., de gastrectomía vertical a bypass). La revisión repara una complicación conservando la anatomía; la reversión la restablece. Fuente: diapositivas del tema · Reganancia de peso"}]};
+var IMGS=/*__IMGS_JSON__*/{"t24_p56": "data:image/jpeg;base64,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"};
+
+/* ── Estado ── */
+var canSave=typeof localStorage!=='undefined';
+var saved={};try{saved=JSON.parse(localStorage.getItem(KEY)||'null')||{};}catch(e){}
+var state   =saved.state   ||{};
+var qOrd    =saved.qOrd    ||{};
+var oOrd    =saved.oOrd    ||{};
+var starred =saved.starred ||{};
+var failHist=saved.failHist||{};  // {qid: count} entre sesiones
+var darkMode=saved.dark    ||false;
+var timerSec=saved.timerSec||0;   // segundos configurados
+var SECS=Object.keys(META.secciones||{});
+var fFailed={};
+var qIdx={};           // {sec: {n: q}}
+var qNums={};          // {sec: {n: numero_correlativo}}
+var allOrder=null;     // orden mezclado inter-secciones para pestaña Todos
+var activeCid=null;
+var currentTab='all';
+var currentMode='test';
+var saveTimer=null;
+var starsFilter=false;
+var statsVisible=false;
+var timerRunning=false;
+var timerRemaining=timerSec;
+var timerInterval=null;
+
+/* ── INIT ── */
+(function init(){
+  SECS.forEach(function(s){fFailed[s]=false;});
+  injectSecCSS();
+  buildHeader();
+  buildTabs();
+  buildPanels();
+  buildIdx();
+  buildNums();
+  buildAllOrder();
+  SECS.forEach(render);
+  renderAll();
+  updateScores();
+  updateProg();
+  applyTheme();
+  initTimer();
+  setBadge(canSave?'Guardado':'Sin guardado',canSave?'ok':'warn');
+  document.addEventListener('keydown',handleKey);
+  var si=document.getElementById('search-input');
+  if(si)si.addEventListener('keydown',function(e){if(e.key==='Escape'){clearSearch();}});
+})();
+
+/* ── CSS dinámico ── */
+function injectSecCSS(){
+  var css='';
+  SECS.forEach(function(s){
+    var m=META.secciones[s]||{};
+    var c=m.color||'#1a56db',cd=m.colorDim||'#e8f0fe';
+    css+='.tab.t-'+s+'.on{background:'+cd+';color:'+c+';border-color:'+c+'}\n';
+    css+='.ph.s-'+s+'{border-left:4px solid '+c+'}\n';
+    // Variables CSS por sección para el badge coloreado
+    css+='#panel-'+s+' .qnum.sec-colored{background:'+cd+';color:'+c+'}\n';
+  });
+  var st=document.createElement('style');st.textContent=css;document.head.appendChild(st);
+}
+
+/* ── Header ── */
+function buildHeader(){
+  var total=SECS.reduce(function(a,s){return a+(D[s]?D[s].length:0);},0);
+  var t=document.getElementById('h-tit');if(t)t.textContent=META.titulo||'Banco MIR';
+  var pt=document.getElementById('page-title');if(pt)pt.textContent=META.titulo||'Banco MIR';
+  var m=document.getElementById('h-meta');
+  if(m){var p=[];if(total)p.push(total+' preguntas');if(META.examen)p.push(META.examen);m.textContent=p.join(' · ');}
+  var d=document.getElementById('ph-gdesc');if(d)d.textContent=META.subtitulo||'';
+  var r=document.getElementById('sc-rem-all');if(r)r.textContent='○ '+total;
+}
+
+/* ── Tabs ── */
+function buildTabs(){
+  var total=SECS.reduce(function(a,s){return a+(D[s]?D[s].length:0);},0);
+  var h='<button class="tab t-all on" onclick="showTab(\'all\')">📋 Todos ('+total+')</button>';
+  SECS.forEach(function(s){
+    var m=META.secciones[s]||{},cnt=D[s]?D[s].length:0;
+    h+='<button class="tab t-'+s+'" onclick="showTab(\''+s+'\')">'+(m.emoji?m.emoji+' ':'')+escH(m.label||s)+' ('+cnt+')</button>';
+  });
+  var w=document.getElementById('tabs-wrap');if(w)w.innerHTML=h;
+}
+
+/* ── Paneles ── */
+function buildPanels(){
+  var h='<div id="panel-all" class="sec-panel visible"><div id="qs-all"></div><div class="no-results" id="nr-all">No se encontraron preguntas</div></div>';
+  SECS.forEach(function(s){
+    var m=META.secciones[s]||{},cnt=D[s]?D[s].length:0;
+    h+='<div id="panel-'+s+'" class="sec-panel">';
+    h+='<div class="ph s-'+s+'">';
+    h+='<div class="ph-left">';
+    h+='<span class="ph-label">'+(m.emoji?m.emoji+'&nbsp;':'')+escH(m.label||s)+'</span>';
+    if(m.desc)h+='<span class="ph-desc">'+escH(m.desc)+'</span>';
+    h+='<div class="score-row">';
+    h+='<span class="sc ok" id="sc-ok-'+s+'">✓ 0</span>';
+    h+='<span class="sc ko" id="sc-ko-'+s+'">✗ 0</span>';
+    h+='<span class="sc rem" id="sc-rem-'+s+'">○ '+cnt+'</span>';
+    h+='</div></div>';
+    h+='<button class="fbtn" id="fb-'+s+'" onclick="toggleFail(\''+s+'\')">Solo falladas</button>';
+    h+='</div>';
+    h+='<div id="qs-'+s+'"></div>';
+    h+='<div class="no-failed" id="nf-'+s+'">Aún no has fallado ninguna 🎉</div>';
+    h+='<div class="no-results" id="nr-'+s+'">No se encontraron preguntas</div>';
+    h+='<div class="sec-actions">';
+    h+='<button class="reset-btn" onclick="resetSec(\''+s+'\')">↺ Reiniciar</button>';
+    h+='<button class="nota-btn" onclick="calcNota(\''+s+'\')">✎ Calcular nota</button>';
+    h+='</div>';
+    h+='<div class="nota-box" id="nota-'+s+'"></div>';
+    h+='</div>';
+  });
+  var pw=document.getElementById('panels-wrap');if(pw)pw.innerHTML=h;
+}
+
+/* ── Índice O(1) + numeración fija ── */
+function buildIdx(){
+  SECS.forEach(function(s){
+    qIdx[s]={};
+    if(D[s])D[s].forEach(function(q){qIdx[s][q.n]=q;});
+  });
+}
+function buildNums(){
+  // Numeración correlativa fija: 1, 2, 3... por sección
+  SECS.forEach(function(s){
+    qNums[s]={};
+    if(D[s])D[s].forEach(function(q,i){qNums[s][q.n]=i+1;});
+  });
+}
+function getNum(sec,n){return qNums[sec]?qNums[sec][n]||n:n;}
+function findQ(qid){
+  var d=qid.indexOf('-'),s=qid.substring(0,d),n=qid.substring(d+1);
+  return(qIdx[s]&&qIdx[s][n])||null;
+}
+function getSecFromQid(qid){return qid.substring(0,qid.indexOf('-'));}
+function getNFromQid(qid){return qid.substring(qid.indexOf('-')+1);}
+
+/* ── Orden inter-secciones para Todos ── */
+function buildAllOrder(){
+  var all=[];
+  SECS.forEach(function(s){if(D[s])D[s].forEach(function(q){all.push({sec:s,n:q.n});});});
+  if(!qOrd['__all__'])qOrd['__all__']=shuffle(all.map(function(x){return x.sec+'|'+x.n;}));
+  allOrder=qOrd['__all__'].map(function(key){
+    var p=key.indexOf('|'),sec=key.substring(0,p),n=key.substring(p+1);
+    return{sec:sec,n:n,q:qIdx[sec]&&qIdx[sec][n]};
+  }).filter(function(x){return x.q;});
+}
+
+/* ── Utilidades ── */
+function escH(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+function shuffle(a){var b=a.slice();for(var i=b.length-1;i>0;i--){var j=Math.floor(Math.random()*(i+1));var t=b[i];b[i]=b[j];b[j]=t;}return b;}
+function getQOrd(s,qs){if(!qOrd[s])qOrd[s]=shuffle(qs.map(function(q){return q.n;}));return qOrd[s];}
+function getOOrd(qid){
+  var q=findQ(qid);var n=q&&q.o?q.o.length:4;
+  if(q&&q.noShuffle){var a=[];for(var i=0;i<n;i++)a.push(i);return a;}
+  if(!oOrd[qid]){var a=[];for(var i=0;i<n;i++)a.push(i);oOrd[qid]=shuffle(a);}
+  return oOrd[qid];
+}
+function imgHtml(key){
+  if(!IMGS[key]){console.warn('IMGS: clave no encontrada →',key);return'';}
+  return'<div class="clinimg-wrap"><img src="'+IMGS[key]+'" class="clinimg" alt="Imagen clínica" loading="lazy"><div class="clinimg-cap">Imagen clínica</div></div>';
+}
+
+/* ── localStorage debounce ── */
+function saveLocal(){
+  if(!canSave)return;
+  if(saveTimer)clearTimeout(saveTimer);
+  saveTimer=setTimeout(function(){
+    try{
+      localStorage.setItem(KEY,JSON.stringify({state:state,qOrd:qOrd,oOrd:oOrd,starred:starred,failHist:failHist,dark:darkMode,timerSec:timerSec}));
+      setBadge('Guardado','ok');
+    }catch(e){setBadge('Sin guardado','warn');}
+  },300);
+}
+function setBadge(t,c){var b=document.getElementById('save-badge');if(b){b.textContent=t;b.className='sbadge '+c;}}
+
+/* ── Construcción de tarjeta ── */
+function buildCard(q,sec,inAll,allPos){
+  var qid=sec+'-'+q.n;
+  var cid=(inAll?'A-':'S-')+qid;
+  var num=inAll?(allPos+1):getNum(sec,q.n);
+  var oo=getOOrd(qid);
+  var sOpts=oo.map(function(i){return q.o[i];});
+  var nc=oo.indexOf(q.c-1)+1;
+  var ans=state[qid];
+  var cc=ans?(ans.r?' answered-ok':' answered-wrong'):'';
+  var badgeCls='qnum'+(inAll?'':' sec-colored');
+  var h='<div class="qcard s-'+sec+cc+'" id="card-'+cid+'">';
+  h+='<div class="qhead" id="h-'+cid+'" data-cid="'+cid+'" data-qid="'+qid+'" data-sec="'+sec+'" onclick="tog(this.dataset.cid)">';
+  h+='<span class="'+badgeCls+'">'+num+'</span>';
+  h+='<span class="qtxt">'+q.q+(ans?'<span class="atag '+(ans.r?'ok':'ko')+'">'+(ans.r?'✓ acertada':'✗ fallada')+'</span>':'')+'</span>';
+  h+='<button class="star-btn'+(starred[qid]?' on':'')+'\" id="star-'+cid+'" onclick="event.stopPropagation();toggleStar(\''+qid+'\')" title="Marcar (S)"><span class="si">\u2606</span><span class="sf">\u2605</span></button>';
+  h+='<span class="chev">▾</span>';
+  h+='</div>';
+  h+='<div class="qbody" id="b-'+cid+'">';
+  if(q.img)h+=imgHtml(q.img);
+  if(currentMode==='quick'){
+    h+='<div class="quick-card"><div class="quick-rc">✓ Respuesta correcta: opción '+nc+' — '+escH(q.o[q.c-1])+'</div><div class="expbox">'+q.e+'</div></div>';
+  } else {
+    h+='<ul class="opts" id="opts-'+cid+'">';
+    h+=sOpts.map(function(o,i){
+      var p=i+1,oc='opt';
+      if(ans){oc+=' done';if(p===nc)oc+=' correct';else if(p===ans.c&&!ans.r)oc+=' wrong';}
+      return'<li class="'+oc+'" data-qid="'+qid+'" data-pos="'+p+'" data-sec="'+sec+'" onclick="answer(this.dataset.qid,+this.dataset.pos,this.dataset.sec)"><span class="onum">'+p+'.</span><span>'+o+'</span></li>';
+    }).join('');
+    h+='</ul>';
+    if(ans){h+='<div class="expbox"><span class="et">'+(ans.r?'✓ Correcto':'✗ Incorrecto — Respuesta correcta: opción '+nc)+'</span>'+q.e+'</div>';}
+  }
+  h+='</div></div>';
+  return h;
+}
+
+/* ── Render sección ── */
+function render(sec){
+  var qs=D[sec];if(!qs)return;
+  var ord=getQOrd(sec,qs);
+  var sorted=ord.map(function(n){return qIdx[sec]&&qIdx[sec][n];}).filter(Boolean);
+  var el=document.getElementById('qs-'+sec);
+  if(el)el.innerHTML=sorted.map(function(q){return buildCard(q,sec,false,0);}).join('');
+}
+
+/* ── Render Todos (mezcla inter-secciones) ── */
+function renderAll(){
+  if(!allOrder)buildAllOrder();
+  var el=document.getElementById('qs-all');
+  if(el)el.innerHTML=allOrder.map(function(x,i){return buildCard(x.q,x.sec,true,i);}).join('');
+}
+
+/* ── Toggle open/close ── */
+function tog(cid){
+  var b=document.getElementById('b-'+cid),h=document.getElementById('h-'+cid);
+  if(!b||!h)return;
+  var opening=!b.classList.contains('open');
+  b.classList.toggle('open');h.classList.toggle('open');
+  if(opening){
+    if(activeCid&&activeCid!==cid){var pc=document.getElementById('card-'+activeCid);if(pc)pc.classList.remove('kb-focus');}
+    activeCid=cid;
+    var card=document.getElementById('card-'+cid);if(card)card.classList.add('kb-focus');
+  }else{
+    if(activeCid===cid){activeCid=null;var card=document.getElementById('card-'+cid);if(card)card.classList.remove('kb-focus');}
+  }
+}
+
+/* ── Responder ── */
+function answer(qid,pos,sec){
+  if(state[qid])return;
+  var q=findQ(qid);if(!q)return;
+  var oo=getOOrd(qid);
+  var nc=oo.indexOf(q.c-1)+1;
+  var isRight=pos===nc;
+  state[qid]={c:pos,r:isRight};
+  // Registro de errores
+  if(!isRight){failHist[qid]=(failHist[qid]||0)+1;}
+  saveLocal();
+  // Actualizar todas las instancias del card (panel sección + panel all)
+  // Actualizar opciones en todas las instancias del card
+  ['A-'+qid,'S-'+qid].forEach(function(cid){
+    var optsEl=document.querySelectorAll('#opts-'+cid+' .opt');
+    optsEl.forEach(function(el,i){
+      el.classList.add('done');
+      if(i+1===nc)el.classList.add('correct');
+      else if(i+1===pos&&!isRight)el.classList.add('wrong');
+    });
+    var bdy=document.getElementById('b-'+cid);
+    if(bdy){
+      var eb=bdy.querySelector('.expbox');
+      if(!eb){eb=document.createElement('div');eb.className='expbox';bdy.appendChild(eb);}
+      eb.innerHTML='<span class="et">'+(isRight?'✓ Correcto':'✗ Incorrecto — Respuesta correcta: opción '+nc)+'</span>'+q.e;
+    }
+    var hd=document.getElementById('h-'+cid);
+    if(hd){var qt=hd.querySelector('.qtxt');if(qt&&!qt.querySelector('.atag')){var at=document.createElement('span');at.className='atag '+(isRight?'ok':'ko');at.innerHTML=isRight?'✓ acertada':'✗ fallada';qt.appendChild(at);}}
+    var card=document.getElementById('card-'+cid);
+    if(card)card.classList.add(isRight?'answered-ok':'answered-wrong');
+  });
+  updateScores();updateProg();
+  if(fFailed[sec]&&isRight){
+    var fcard=document.getElementById('card-S-'+qid);
+    if(fcard)fcard.style.display='none';
+    refreshNF(sec);
+  }
+}
+
+/* ── Estrella ── */
+function toggleStar(qid){
+  starred[qid]=!starred[qid];
+  ['A-'+qid,'S-'+qid].forEach(function(cid){
+    var btn=document.getElementById('star-'+cid);
+    if(btn)btn.classList.toggle('on',starred[qid]);
+  });
+  saveLocal();
+}
+function filterStarred(){
+  starsFilter=!starsFilter;
+  var btn=document.getElementById('btn-stars');
+  if(btn){btn.style.background=starsFilter?'#fef3c7':'';btn.style.fontWeight=starsFilter?'700':'';}
+  document.querySelectorAll('.qcard').forEach(function(card){
+    if(starsFilter){
+      var hd=card.querySelector('.qhead');
+      var qid=hd?hd.dataset.qid:'';
+      card.style.display=starred[qid]?'':'none';
+    }else{card.style.display='';}
+  });
+}
+
+/* ── Filtro falladas ── */
+function refreshNF(sec){
+  var c=document.getElementById('qs-'+sec);if(!c||!fFailed[sec])return;
+  var n=c.querySelectorAll('.qcard.answered-wrong').length;
+  var m=document.getElementById('nf-'+sec);if(m)m.classList.toggle('show',n===0);
+}
+function toggleFail(sec){
+  fFailed[sec]=!fFailed[sec];
+  var btn=document.getElementById('fb-'+sec);
+  if(btn){btn.classList.toggle('on',fFailed[sec]);btn.textContent=fFailed[sec]?'← Ver todas':'Solo falladas';}
+  var c=document.getElementById('qs-'+sec);if(!c)return;
+  var nf=0;
+  c.querySelectorAll('.qcard').forEach(function(card){
+    if(fFailed[sec]){var show=card.classList.contains('answered-wrong');card.style.display=show?'':'none';if(show)nf++;}
+    else{card.style.display='';}
+  });
+  var m=document.getElementById('nf-'+sec);if(m)m.classList.toggle('show',fFailed[sec]&&nf===0);
+}
+
+/* ── Scores y progreso ── */
+function updateScores(){
+  var tok=0,tok2=0,tok3=0;
+  SECS.forEach(function(sec){
+    var ok=0,ko=0;
+    if(D[sec])D[sec].forEach(function(q){var a=state[sec+'-'+q.n];if(a){if(a.r)ok++;else ko++;}});
+    var tot=D[sec]?D[sec].length:0,rem=tot-ok-ko;
+    tok+=ok;tok2+=ko;tok3+=rem;
+    var eok=document.getElementById('sc-ok-'+sec),eko=document.getElementById('sc-ko-'+sec),erm=document.getElementById('sc-rem-'+sec);
+    if(eok)eok.textContent='✓ '+ok;if(eko)eko.textContent='✗ '+ko;if(erm)erm.textContent='○ '+rem;
+  });
+  var eok=document.getElementById('sc-ok-all'),eko=document.getElementById('sc-ko-all'),erm=document.getElementById('sc-rem-all');
+  if(eok)eok.textContent='✓ '+tok;if(eko)eko.textContent='✗ '+tok2;if(erm)erm.textContent='○ '+tok3;
+}
+function updateProg(){
+  var total=0,done=Object.keys(state).length;
+  SECS.forEach(function(s){if(D[s])total+=D[s].length;});
+  var pct=total>0?Math.round(done/total*100):0;
+  var bar=document.getElementById('prog-bar');if(bar)bar.style.width=pct+'%';
+}
+
+/* ── Tabs ── */
+function showTab(t){
+  currentTab=t;
+  document.querySelectorAll('.tab').forEach(function(b){b.classList.remove('on');});
+  var tb=document.querySelector('.tab.t-'+t);if(tb)tb.classList.add('on');
+  var mc=document.getElementById('main-cont');if(mc)mc.setAttribute('data-tab',t);
+  var panelAll=document.getElementById('panel-all');
+  if(panelAll)panelAll.classList.toggle('visible',t==='all');
+  SECS.forEach(function(s){
+    var p=document.getElementById('panel-'+s);
+    if(p)p.classList.toggle('visible',t===s);
+  });
+  var gnb=document.getElementById('nota-all');if(gnb){gnb.style.display='none';gnb.className='global-nota-box';}
+  clearSearch();
+}
+
+/* ── Reset ── */
+function resetSec(sec){
+  if(D[sec])D[sec].forEach(function(q){var qid=sec+'-'+q.n;delete state[qid];delete oOrd[qid];});
+  delete qOrd[sec];fFailed[sec]=false;activeCid=null;
+  var btn=document.getElementById('fb-'+sec);if(btn){btn.classList.remove('on');btn.textContent='Solo falladas';}
+  var nb=document.getElementById('nota-'+sec);if(nb){nb.style.display='none';nb.className='nota-box';}
+  saveLocal();render(sec);
+  var m=document.getElementById('nf-'+sec);if(m)m.classList.remove('show');
+  updateScores();updateProg();
+  // Reconstruir panel all para reflejar cambios
+  buildAllOrder();renderAll();
+}
+function resetAll(){
+  Object.keys(state).forEach(function(k){delete state[k];});
+  Object.keys(oOrd).forEach(function(k){delete oOrd[k];});
+  Object.keys(qOrd).forEach(function(k){delete qOrd[k];});
+  activeCid=null;starsFilter=false;allOrder=null;
+  var bs=document.getElementById('btn-stars');if(bs){bs.style.background='';bs.style.fontWeight='';}
+  SECS.forEach(function(s){
+    fFailed[s]=false;
+    var btn=document.getElementById('fb-'+s);if(btn){btn.classList.remove('on');btn.textContent='Solo falladas';}
+    var nb=document.getElementById('nota-'+s);if(nb){nb.style.display='none';nb.className='nota-box';}
+  });
+  saveLocal();
+  SECS.forEach(render);
+  buildAllOrder();renderAll();
+  var gnb=document.getElementById('nota-all');if(gnb){gnb.style.display='none';gnb.className='global-nota-box';}
+  updateScores();updateProg();
+}
+
+/* ── Nota y revisión ── */
+function buildRevList(sec){
+  var qs=D[sec];if(!qs)return'';
+  var failed=qs.filter(function(q){var a=state[sec+'-'+q.n];return a&&!a.r;});
+  if(!failed.length)return'';
+  var html='<div class="review-list"><div class="review-title">📋 '+failed.length+' pregunta'+(failed.length>1?'s':'')+' fallada'+(failed.length>1?'s':'')+' — repasa aquí:</div>';
+  failed.forEach(function(q){
+    var qid=sec+'-'+q.n;var oo=getOOrd(qid);var nc=oo.indexOf(q.c-1)+1;
+    html+='<details class="review-item"><summary><span><b>'+getNum(sec,q.n)+'.</b> '+q.q+'</span></summary>';
+    html+='<div class="review-body"><div class="review-ans">✓ Opción '+nc+': '+escH(q.o[q.c-1]||'')+'</div>';
+    html+='<div class="expbox">'+q.e+'</div></div></details>';
+  });
+  return html+'</div>';
+}
+function calcNota(sec){
+  var qs=D[sec];if(!qs)return;
+  var total=qs.length,ok=0,ko=0,skip=0;
+  qs.forEach(function(q){var a=state[sec+'-'+q.n];if(!a)skip++;else if(a.r)ok++;else ko++;});
+  var nota=Math.max(0,(ok-ko/3)/total*10),str=nota.toFixed(2),pass=nota>=5;
+  var box=document.getElementById('nota-'+sec);if(!box)return;
+  box.className='nota-box '+(pass?'pass':'fail');
+  box.innerHTML='<span class="nota-score">'+(pass?'✓':'✗')+' '+str+' / 10</span>'
+    +'<div class="nota-detail">Aciertos: '+ok+' | Fallos: '+ko+' | Sin responder: '+skip+'<br>'
+    +'('+ok+' − '+ko+'/3) / '+total+' × 10 = '+str+'</div>'
+    +buildRevList(sec);
+  box.style.display='block';
+}
+function calcNotaAll(){
+  var total=0,ok=0,ko=0,skip=0;
+  SECS.forEach(function(sec){
+    var qs=D[sec];if(!qs)return;
+    total+=qs.length;
+    qs.forEach(function(q){var a=state[sec+'-'+q.n];if(!a)skip++;else if(a.r)ok++;else ko++;});
+  });
+  var nota=Math.max(0,(ok-ko/3)/total*10),str=nota.toFixed(2),pass=nota>=5;
+  var box=document.getElementById('nota-all');if(!box)return;
+  box.className='global-nota-box '+(pass?'pass':'fail');
+  var html='<span class="nota-score">'+(pass?'✓':'✗')+' '+str+' / 10 (global)</span>'
+    +'<div class="nota-detail">Aciertos: '+ok+' | Fallos: '+ko+' | Sin responder: '+skip+'<br>'
+    +'('+ok+' − '+ko+'/3) / '+total+' × 10 = '+str+'</div>';
+  SECS.forEach(function(sec){
+    var rv=buildRevList(sec);
+    if(rv){var m=META.secciones[sec]||{};html+='<div class="review-sec-label">'+(m.emoji?m.emoji+' ':'')+escH(m.label||sec)+'</div>'+rv;}
+  });
+  box.innerHTML=html;box.style.display='block';
+}
+
+/* ── Estadísticas de errores ── */
+function toggleStats(){
+  statsVisible=!statsVisible;
+  var btn=document.getElementById('btn-stats');
+  if(btn){btn.style.background=statsVisible?'var(--ko-bg)':'';btn.style.color=statsVisible?'var(--ko-t)':'';}
+  var box=document.getElementById('stats-global');
+  if(!box)return;
+  if(!statsVisible){box.classList.remove('show');return;}
+  var entries=Object.entries(failHist).filter(function(e){return e[1]>0;});
+  if(!entries.length){box.innerHTML='<div class="stats-title">📊 Sin errores registrados todavía</div>';box.classList.add('show');return;}
+  entries.sort(function(a,b){return b[1]-a[1];});
+  var top=entries.slice(0,10);
+  var maxV=top[0][1];
+  var html='<div class="stats-title">📊 Preguntas más falladas (acumulado entre sesiones)</div>';
+  top.forEach(function(e,i){
+    var qid=e[0],count=e[1];
+    var q=findQ(qid);if(!q)return;
+    var sec=getSecFromQid(qid),n=getNFromQid(qid);
+    var m=META.secciones[sec]||{};
+    var pct=Math.round(count/maxV*100);
+    html+='<div class="stats-item">';
+    html+='<span class="stats-n" style="min-width:18px;color:var(--ko-t);font-weight:700">'+(i+1)+'.</span>';
+    html+='<span class="stats-q">'+(m.emoji?m.emoji+' ':'')+getNum(sec,n)+'. '+q.q.substring(0,60)+(q.q.length>60?'…':'')+'</span>';
+    html+='<div class="stats-bar-wrap"><div class="stats-bar" style="width:'+pct+'%"></div></div>';
+    html+='<span class="stats-n">'+count+'✗</span>';
+    html+='</div>';
+  });
+  box.innerHTML=html;box.classList.add('show');
+}
+
+/* ── Buscador ── */
+function onSearch(val){
+  var v=val.trim().toLowerCase();
+  var clr=document.getElementById('search-clear');
+  var cnt=document.getElementById('search-count');
+  if(clr)clr.style.display=v?'block':'none';
+  var found=0,total=0;
+  document.querySelectorAll('.qcard').forEach(function(card){
+    total++;
+    if(!v){card.classList.remove('search-hidden');found++;}
+    else{
+      var qtxt=card.querySelector('.qtxt');
+      var match=qtxt&&qtxt.textContent.toLowerCase().indexOf(v)!==-1;
+      card.classList.toggle('search-hidden',!match);
+      if(match)found++;
+    }
+  });
+  if(cnt){
+    if(v){cnt.textContent=found+' de '+total+' preguntas';cnt.style.display='block';}
+    else{cnt.style.display='none';}
+  }
+  // Mostrar "sin resultados" por panel
+  ['all'].concat(SECS).forEach(function(s){
+    var panel=document.getElementById('panel-'+s);if(!panel||!panel.classList.contains('visible'))return;
+    var cards=panel.querySelectorAll('.qcard:not(.search-hidden)');
+    var nr=document.getElementById('nr-'+s);if(nr)nr.style.display=cards.length===0&&v?'block':'none';
+  });
+}
+function clearSearch(){
+  var si=document.getElementById('search-input');if(si)si.value='';
+  onSearch('');
+}
+
+/* ── Modo ── */
+function setMode(mode){
+  currentMode=mode;
+  document.getElementById('mode-test').classList.toggle('on',mode==='test');
+  document.getElementById('mode-quick').classList.toggle('on',mode==='quick');
+  // Rerenderizar todo
+  SECS.forEach(render);renderAll();
+}
+
+/* ── Modo oscuro ── */
+function applyTheme(){
+  document.documentElement.setAttribute('data-theme',darkMode?'dark':'light');
+  var btn=document.getElementById('btn-dark');if(btn)btn.textContent=darkMode?'☀️':'🌙';
+}
+function toggleDark(){darkMode=!darkMode;applyTheme();saveLocal();}
+
+/* ── Temporizador ── */
+function initTimer(){
+  timerRemaining=timerSec;
+  renderTimer();
+  var disp=document.getElementById('timer-display');
+  if(disp){
+    disp.addEventListener('click',function(){startEditTimer();});
+  }
+}
+function fmtTime(s){
+  var h=Math.floor(s/3600),m=Math.floor((s%3600)/60),ss=s%60;
+  return h+':'+(m<10?'0':'')+m+':'+(ss<10?'0':'')+ss;
+}
+function renderTimer(){
+  var disp=document.getElementById('timer-display');
+  if(!disp)return;
+  disp.textContent=fmtTime(timerRemaining);
+  disp.classList.toggle('danger',timerSec>0&&timerRemaining===0);
+}
+function timerToggle(){
+  if(timerRunning){
+    clearInterval(timerInterval);timerRunning=false;
+    document.getElementById('btn-tplay').textContent='▶';
+  }else{
+    if(timerRemaining<=0&&timerSec>0)timerRemaining=timerSec;
+    timerRunning=true;
+    document.getElementById('btn-tplay').textContent='⏸';
+    timerInterval=setInterval(function(){
+      if(timerRemaining>0){timerRemaining--;renderTimer();}
+      else{clearInterval(timerInterval);timerRunning=false;document.getElementById('btn-tplay').textContent='▶';renderTimer();}
+    },1000);
+  }
+}
+function timerReset(){
+  clearInterval(timerInterval);timerRunning=false;
+  timerRemaining=timerSec;
+  document.getElementById('btn-tplay').textContent='▶';
+  renderTimer();
+}
+function startEditTimer(){
+  var disp=document.getElementById('timer-display');if(!disp)return;
+  if(timerRunning){timerToggle();}
+  var old=fmtTime(timerRemaining);
+  disp.contentEditable='true';disp.classList.add('editing');
+  disp.textContent=old;
+  disp.focus();
+  var range=document.createRange();range.selectNodeContents(disp);
+  var sel=window.getSelection();sel.removeAllRanges();sel.addRange(range);
+  function commit(){
+    disp.contentEditable='false';disp.classList.remove('editing');
+    var txt=disp.textContent.trim();
+    var parts=txt.split(':').map(Number);
+    var secs=0;
+    if(parts.length===3)secs=parts[0]*3600+parts[1]*60+parts[2];
+    else if(parts.length===2)secs=parts[0]*60+parts[1];
+    else if(parts.length===1)secs=parts[0]*60;
+    if(!isNaN(secs)&&secs>=0){timerSec=secs;timerRemaining=secs;saveLocal();}
+    renderTimer();
+  }
+  disp.addEventListener('blur',commit,{once:true});
+  disp.addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();disp.blur();}});
+}
+
+/* ── Helpers cid ── */
+function cidToQid(cid){return cid.replace(/^[AS]-/,'');}
+
+/* ── Teclado ── */
+function handleKey(e){
+  var tg=e.target.tagName;
+  if(tg==='INPUT'||tg==='TEXTAREA'||e.target.contentEditable==='true')return;
+  var k=e.key;
+  if(k>='1'&&k<='5'){
+    if(activeCid&&!state[cidToQid(activeCid)]){
+      var aqid=cidToQid(activeCid);
+      var pos=parseInt(k),q=findQ(aqid);
+      if(q&&pos<=q.o.length){e.preventDefault();answer(aqid,pos,getSecFromQid(aqid));}
+    }
+  }else if(k==='ArrowDown'||k==='ArrowUp'){
+    e.preventDefault();navigateQ(k==='ArrowDown'?1:-1);
+  }else if(k==='s'||k==='S'){
+    if(activeCid)toggleStar(cidToQid(activeCid));
+  }
+}
+function navigateQ(dir){
+  var cards=Array.from(document.querySelectorAll('.sec-panel.visible .qcard')).filter(function(c){return c.style.display!=='none'&&!c.classList.contains('search-hidden')&&!c.classList.contains('rem-hidden');});
+  var cids=cards.map(function(c){return c.id.replace('card-','');});
+  if(!cids.length)return;
+  var idx=activeCid?cids.indexOf(activeCid):-1;
+  var nidx=Math.max(0,Math.min(cids.length-1,idx+dir));
+  var ncid=cids[nidx];if(!ncid||ncid===activeCid)return;
+  if(activeCid){var ob=document.getElementById('b-'+activeCid);var oh=document.getElementById('h-'+activeCid);if(ob)ob.classList.remove('open');if(oh)oh.classList.remove('open');var oc=document.getElementById('card-'+activeCid);if(oc)oc.classList.remove('kb-focus');}
+  activeCid=ncid;
+  var nb=document.getElementById('b-'+ncid);var nh=document.getElementById('h-'+ncid);
+  if(nb)nb.classList.add('open');if(nh)nh.classList.add('open');
+  var nc2=document.getElementById('card-'+ncid);if(nc2){nc2.classList.add('kb-focus');nc2.scrollIntoView({behavior:'smooth',block:'nearest'});}
+}
+/*REM_FILTER_v2*/
+/* ── Filtros por contador: ✓ acertadas · ✗ falladas · ○ sin contestar ── */
+var scF={};
+var SC_EMPTY={rem:'No te queda ninguna por contestar 🎉',ok:'Aún no has acertado ninguna',ko:'Aún no has fallado ninguna 🎉'};
+function scMatch(mode,qid){var a=state[qid];return mode==='rem'?!a:(mode==='ok'?!!(a&&a.r):!!(a&&!a.r));}
+function scApply(p){
+  var mode=scF[p]||null,vis=0,qs=document.getElementById('qs-'+p);
+  if(qs)Array.prototype.forEach.call(qs.querySelectorAll('.qcard'),function(card){
+    var hd=card.querySelector('.qhead'),qid=hd?hd.dataset.qid:'',hide=!!mode&&!scMatch(mode,qid);
+    card.classList.toggle('rem-hidden',hide);if(mode&&!hide)vis++;
+  });
+  ['ok','ko','rem'].forEach(function(k){var c=document.getElementById('sc-'+k+'-'+p);if(c)c.classList.toggle('on',mode===k);});
+  var msg=document.getElementById('nrem-'+p);
+  if(mode&&!msg&&qs){msg=document.createElement('div');msg.id='nrem-'+p;msg.className='no-rem';qs.parentNode.insertBefore(msg,qs.nextSibling);}
+  if(msg){msg.textContent=SC_EMPTY[mode]||'';msg.style.display=mode&&vis===0?'block':'none';}
+}
+function scToggle(p,k){
+  if(p!=='all'&&SECS.indexOf(p)<0)return;
+  var next=scF[p]===k?null:k,targets=p==='all'?['all'].concat(SECS):[p];
+  targets.forEach(function(t){if(next&&t!=='all'&&fFailed[t])toggleFail(t);scF[t]=next;scApply(t);});
+}
+function scDecorate(){
+  var T={ok:'Pulsa para ver solo las acertadas',ko:'Pulsa para ver solo las falladas',rem:'Pulsa para ver solo las que te quedan por contestar'};
+  document.querySelectorAll('.sc').forEach(function(c){var m=/^sc-(ok|ko|rem)-/.exec(c.id||'');if(m&&!c.title)c.title=T[m[1]];});
+}
+(function(){
+  var _tf=toggleFail;toggleFail=function(sec){if(!fFailed[sec]&&scF[sec]){scF[sec]=null;scApply(sec);}_tf(sec);};
+  var _r=render;render=function(sec){_r(sec);if(scF[sec])scApply(sec);};
+  var _ra=renderAll;renderAll=function(){_ra();if(scF.all)scApply('all');};
+  var _st=showTab;showTab=function(t){_st(t);['all'].concat(SECS).forEach(function(p){if(scF[p])scApply(p);});};
+  var _us=updateScores;updateScores=function(){_us();scDecorate();};
+  document.addEventListener('click',function(e){
+    var c=e.target&&e.target.closest?e.target.closest('.sc'):null;
+    var m=c&&c.id?/^sc-(ok|ko|rem)-(.+)$/.exec(c.id):null;if(!m)return;
+    scToggle(m[2],m[1]);
+  });
+  scDecorate();
+})();
+</script>
+<!-- QRecall · medición anónima del sprint (sin nombre, sin email, sin IP guardada) -->
+<script>
+(function(){
+  var ENDPOINT='https://script.google.com/macros/s/AKfycbzDOUNVlK0wD1y0Xc4V0efc2asUI2-x0OlNbDzd6stsaLNz5avSIn1o1whusnkNC5I/exec'; // URL del Web App de Google Apps Script
+  if(!ENDPOINT||ENDPOINT.indexOf('http')!==0)return;
+  var ls;try{ls=window.localStorage;if(!ls)return;}catch(e){return;}
+  var banco=(typeof KEY==='string'&&KEY)||location.pathname.split('/').pop()||'desconocido';
+  var today=new Date().toISOString().slice(0,10);
+  function get(k){try{return ls.getItem(k);}catch(e){return null;}}
+  function set(k,v){try{ls.setItem(k,v);}catch(e){}}
+  var SRC=(function(){var m=location.search.match(/[?&]src=([A-Za-z0-9_-]+)/);if(m){set('qr_src',m[1]);return m[1];}return get('qr_src')||'';})();
+  var uid=get('qr_uid');
+  if(!uid){uid=Math.random().toString(36).slice(2,10)+Date.now().toString(36);set('qr_uid',uid);}
+  var first=get('qr_first');
+  if(!first){first=today;set('qr_first',first);}
+  var sentKey='qr_sent_'+banco;
+  var sent={};try{sent=JSON.parse(get(sentKey)||'{}')||{};}catch(e){}
+  function send(ev){
+    var q='uid='+encodeURIComponent(uid)+'&banco='+encodeURIComponent(banco)+'&ev='+encodeURIComponent(ev)+'&d='+today+'&t='+encodeURIComponent(new Date().toISOString())+'&p='+encodeURIComponent(location.pathname+(SRC?'?src='+SRC:''))+'&_='+Date.now();
+    var url=ENDPOINT+'?'+q;
+    try{fetch(url,{method:'GET',mode:'no-cors',keepalive:true,cache:'no-store'}).catch(function(){});}
+    catch(e){try{var im=new Image();im.src=url;}catch(e2){}}
+  }
+  function once(ev){if(sent[ev])return;sent[ev]=today;set(sentKey,JSON.stringify(sent));send(ev);}
+  // 1) abre: cada carga
+  send('abre');
+  // 2) vuelve: carga en un día distinto al de la primera visita (una vez)
+  if(first!==today)once('vuelve');
+  // 3) respuestas: se cuentan tarjetas contestadas en el DOM (dedupe por pregunta)
+  function answered(){
+    var seen={},n=0;
+    var cards=document.querySelectorAll('[id^="card-"].answered-ok,[id^="card-"].answered-wrong');
+    for(var i=0;i<cards.length;i++){
+      var qid=cards[i].id.replace(/^card-[AS]-/,'');
+      if(!seen[qid]){seen[qid]=1;n++;}
+    }
+    return n;
+  }
+  function check(){
+    var n=answered();
+    if(n>=1)once('primera_respuesta');
+    if(n>=10)once('10_respuestas');
+  }
+  document.addEventListener('click',function(e){
+    var t=e.target;
+    while(t&&t!==document){if(t.classList&&t.classList.contains('opt')){setTimeout(check,50);break;}t=t.parentNode;}
+  },true);
+  document.addEventListener('keydown',function(e){if(/^[1-5]$/.test(e.key))setTimeout(check,50);},true);
+  setTimeout(check,1500); // por si ya había respuestas guardadas de otra sesión
+})();
+</script>
+
+</body>
+</html>
