@@ -276,6 +276,9 @@ var GEN=(function(){
     }
     G.v=2;lsSet(GK,G);
   }
+  /* v3 (8-12-2026): las preguntas que salieron en un simulacro y no se contestaron se apuntaban como 'vista'
+     y dejaban de contar como pendientes. Se borran esas marcas: solo cuenta lo contestado. */
+  if(!G.v3){Object.keys(G.hist).forEach(function(k){if(G.hist[k]==='vista')delete G.hist[k];});G.v3=1;lsSet(GK,G);}
   function histOf(p){var h=null;p.src.forEach(function(r){var x=G.hist[r];if(x==='ko'||(x==='ok'&&h!=='ko')||(x==='vista'&&!h))h=x;});return h;}
   /* estado de cada pregunta: 0 nunca respondida · 1 vista sin responder · 2 acertada · 3 fallada */
   function estados(){
@@ -302,7 +305,7 @@ var GEN=(function(){
     c.ids.forEach(function(idx,k){
       var r=(c.refs&&c.refs[k])||ref(idx),a=s['sim-'+(k+1)];
       if(a)G.hist[r]=a.r?'ok':'ko';
-      else if(c.vistas&&!G.hist[r])G.hist[r]='vista';
+      /* sin contestar: no se apunta nada, sigue contando como pendiente (antes se marcaba 'vista') */
     });
     lsDel(drawKey(c.id));
   }
