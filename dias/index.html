@@ -117,6 +117,7 @@ li:active .box,.solo:active .box{transform:scale(.88)}
 .light .ab,.green .ab,.pink .ab{background:rgba(0,0,0,.06)}
 .ab.run{background:#c0392b;color:#fff}
 .mot{display:inline-block;font-size:10.5px;font-weight:700;border-radius:8px;padding:0 6px;margin-left:4px;background:rgba(0,0,0,.18);text-decoration:none!important}
+.jv{display:inline-block;font-size:9px;font-weight:800;letter-spacing:.06em;border:1px solid currentColor;border-radius:5px;padding:0 4px;margin-left:5px;opacity:.75;vertical-align:1px;text-decoration:none!important}
 .tk li.no .tx{opacity:.75}
 .tk li.no .box{border-style:dashed}
 .timer{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(14px + env(safe-area-inset-bottom));background:#1d1b2e;color:#fff;border-radius:16px;padding:9px 12px;display:flex;align-items:center;gap:10px;box-shadow:0 8px 24px rgba(0,0,0,.25);z-index:9;max-width:calc(100% - 24px);width:430px}
@@ -312,7 +313,7 @@ function pintarDia(scroll){
       ${conT?'':`<span class="${mb.h?'on':''}" style="display:contents"><span class="box"></span></span>`}
       <div class="ic">${esc(b.ic)}</div><div class="bd">
       ${conT&&(b.tag||b.du)?`<div class="hd"><span class="tag">${esc(b.tag)}</span>${b.du?`<span class="du">${esc(b.du)}</span>`:''}</div>`:(b.tag?`<div class="tag">${esc(b.tag)}</div>`:'')}<div class="ti">${esc(b.ti)}${!conT&&mb.mo?`<span class="mot">${esc(mb.mo)}</span>`:''}</div>${b.su?`<div class="su">${esc(b.su)}</div>`:''}
-      ${conT?`<ul class="tk">${b.tareas.map(t=>{const m=mk(f,t.id);return `<li class="${m.h?'on':''} ${m.mo?'no':''}" data-i="${t.id}" role="checkbox" aria-checked="${m.h}" tabindex="0"><span class="box"></span><span class="tx">${esc(t.t)}${m.mo?`<span class="mot">✕ ${esc(m.mo)}</span>`:''}</span>${t.m?`<span class="m">${esc(t.m)}</span>`:''}${acts(t.id,t.t,t.m)}</li>`}).join('')}</ul>`:''}
+      ${conT?`<ul class="tk">${b.tareas.map(t=>{const m=mk(f,t.id);return `<li class="${m.h?'on':''} ${m.mo?'no':''}" data-i="${t.id}" role="checkbox" aria-checked="${m.h}" tabindex="0"><span class="box"></span><span class="tx">${esc(t.t)}${t.jid&&t.jid!=='falladas'?'<span class="jv" title="Cuenta en JARVIS">JARVIS</span>':''}${m.mo?`<span class="mot">✕ ${esc(m.mo)}</span>`:''}</span>${t.m?`<span class="m">${esc(t.m)}</span>`:''}${acts(t.id,t.t,t.m)}</li>`}).join('')}</ul>`:''}
       ${b.donde?`<div class="where">📍 ${esc(b.donde)}</div>`:''}</div>${b.du&&!conT?`<div class="du">${esc(b.du)}</div>`:''}${conT?'':acts(b.id,b.ti,'')}</div></div>`;
   });
   if(dia.notas?.length) h+=`<div class="notas">${dia.notas.map((n,i)=>`<div class="nota ${i===dia.notas.length-1&&dia.notas.length>1?'dk':''}">${esc(n)}</div>`).join('')}</div>`;
