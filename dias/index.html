@@ -100,6 +100,37 @@ li:active .box,.solo:active .box{transform:scale(.88)}
 .login .pill{width:100%;height:48px;font-size:16px}
 .err{color:#c0392b;font-size:13px;min-height:18px;margin-top:8px}
 .salir{display:block;margin:26px auto 0;font-size:12px;color:var(--mute);text-decoration:underline}
+/* v2 */
+.cd{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 10px}
+.cd span{font-size:11.5px;font-weight:700;border-radius:20px;padding:3px 9px;background:#1d1b2e;color:#fff}
+.cd span.cerca{background:#c0392b}
+.sem{margin-top:14px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 12px;display:grid;grid-template-columns:repeat(3,1fr);gap:6px;text-align:center}
+.sem b{display:block;font-size:18px;font-weight:800}
+.sem small{font-size:11px;color:var(--mute)}
+.sem .tt{grid-column:1/-1;text-align:left;font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--mute)}
+.ahora{display:flex;align-items:center;gap:6px;margin:2px 0 6px 52px;font-size:11px;font-weight:700;color:#c0392b}
+.ahora:after{content:"";flex:1;height:2px;background:#c0392b;border-radius:2px}
+.card.now{box-shadow:0 0 0 2.5px #c0392b}
+.acts{display:flex;gap:2px;flex:none;margin-left:2px}
+.d .ev{position:absolute;top:3px;left:4px;font-size:10px}
+.ab{width:22px;height:20px;border-radius:6px;font-size:11px;display:grid;place-items:center;background:rgba(255,255,255,.22)}
+.light .ab,.green .ab,.pink .ab{background:rgba(0,0,0,.06)}
+.ab.run{background:#c0392b;color:#fff}
+.mot{display:inline-block;font-size:10.5px;font-weight:700;border-radius:8px;padding:0 6px;margin-left:4px;background:rgba(0,0,0,.18);text-decoration:none!important}
+.tk li.no .tx{opacity:.75}
+.tk li.no .box{border-style:dashed}
+.timer{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(14px + env(safe-area-inset-bottom));background:#1d1b2e;color:#fff;border-radius:16px;padding:9px 12px;display:flex;align-items:center;gap:10px;box-shadow:0 8px 24px rgba(0,0,0,.25);z-index:9;max-width:calc(100% - 24px);width:430px}
+.timer .tn{flex:1;min-width:0;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.timer .tc{font-size:20px;font-weight:800;font-variant-numeric:tabular-nums}
+.timer button{background:rgba(255,255,255,.14);border-radius:10px;padding:5px 9px;font-size:12px;font-weight:700}
+.timer.fin{background:#0fa58a}
+.sheet{position:fixed;inset:0;background:rgba(0,0,0,.35);display:flex;align-items:flex-end;justify-content:center;z-index:10}
+.sheet .in{background:#fff;width:100%;max-width:460px;border-radius:18px 18px 0 0;padding:14px 14px calc(14px + env(safe-area-inset-bottom))}
+.sheet h3{font-size:14px;margin-bottom:4px}
+.sheet p{font-size:12px;color:var(--mute);margin-bottom:10px}
+.sheet .op{display:block;width:100%;text-align:left;padding:11px 12px;border:1px solid var(--line);border-radius:12px;margin-bottom:6px;font-size:14px;font-weight:600}
+.sheet .op.x{color:var(--mute);text-align:center;border:0}
+.wrap{padding-bottom:90px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -124,8 +155,10 @@ li:active .box,.solo:active .box{transform:scale(.88)}
     <button class="pill" id="mHoy">Hoy</button>
   </div>
   <div class="sync" id="sync1"></div>
+  <div class="cd" id="cd1"></div>
   <div class="dow"><div>L</div><div>M</div><div>X</div><div>J</div><div>V</div><div>S</div><div>D</div></div>
   <div class="grid" id="grid"></div>
+  <div id="sem"></div>
   <div class="leg"><span style="--c:#fff4dd">Con horario</span><span style="--c:#e3f4ea">Todo hecho</span><span class="lhoy" style="--c:#fff">Hoy</span></div>
   <button class="salir" id="salir">Cerrar sesión</button>
 </div>
@@ -138,12 +171,16 @@ li:active .box,.solo:active .box{transform:scale(.88)}
     <button class="ib" id="dNext" aria-label="Día siguiente">›</button>
   </div>
   <div class="sync" id="sync2"></div>
+  <div class="cd" id="cd2"></div>
   <div id="dCont"></div>
 </div>
 
+<div id="timer" class="timer hidden" role="status"><span class="tn" id="tn"></span><span class="tc" id="tc"></span><button id="tStop">Parar</button></div>
+<div id="sheet" class="sheet hidden"></div>
+
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
-// ── Configuración (la clave publishable/anon es pública por diseño; los datos los protege el login) ──
+// ── Configuración (la clave publishable es pública por diseño; los datos los protege el login) ──
 const SUPABASE_URL = 'https://becmnndvfmvtuhlqsjwd.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_UFxt89m4oS-io5hrJaKs5g_tI8jMl1q';
 
@@ -151,61 +188,92 @@ const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {auth:{persistSessi
 const $ = id => document.getElementById(id);
 const MESES = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
 const DIAS = ['domingo','lunes','martes','miércoles','jueves','viernes','sábado'];
+const MOTIVOS = ['No me dio tiempo','No lo entendí bien','Estaba cansado','Cambio de plan','Otra cosa'];
 const iso = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 const deIso = s => { const [y,m,d]=s.split('-').map(Number); return new Date(y,m-1,d); };
 const esc = s => String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const hoyIso = () => iso(new Date());
+const aMin = h => { const m=/(\d{1,2}):(\d{2})/.exec(h||''); return m? +m[1]*60 + +m[2] : null; };
+function dur(t){ if(!t) return 0; let m=0; const h=/(\d+)\s*h\s*(\d+)?/.exec(t); if(h){ m+=+h[1]*60+(+h[2]||0); } else { const x=/(\d+)\s*'/.exec(t); if(x) m+=+x[1]; } return m; }
+const fmtMin = m => m>=60 ? `${Math.floor(m/60)} h${m%60?' '+String(m%60).padStart(2,'0'):''}` : `${m}'`;
 
-// Estado local (también caché para abrir sin red)
-const C = JSON.parse(localStorage.getItem('md_cache')||'{"dias":{},"marcas":{}}');
-let pend = JSON.parse(localStorage.getItem('md_pend')||'[]');
-const guardar = () => { localStorage.setItem('md_cache', JSON.stringify(C)); localStorage.setItem('md_pend', JSON.stringify(pend)); };
+// Estado local (también caché para abrir sin red). marcas[f][item] = {h:bool, mo:motivo|null}
+const C = JSON.parse(localStorage.getItem('md_cache2')||'{"dias":{},"marcas":{},"eventos":[]}');
+let pend = JSON.parse(localStorage.getItem('md_pend2')||'[]');
+const guardar = () => { localStorage.setItem('md_cache2', JSON.stringify(C)); localStorage.setItem('md_pend2', JSON.stringify(pend)); };
 let mes = new Date(); mes.setDate(1);
 let diaAbierto = null;
 
 function items(dia){ const r=[]; for(const b of dia.bloques||[]){ if(b.tareas?.length) b.tareas.forEach(t=>r.push(t.id)); else r.push(b.id); } return r; }
-function progreso(f){ const d=C.dias[f]; if(!d) return null; const it=items(d); const m=C.marcas[f]||{}; const h=it.filter(i=>m[i]).length; return {h,n:it.length}; }
+const mk = (f,i) => (C.marcas[f]||{})[i] || {h:false,mo:null};
+function progreso(f){ const d=C.dias[f]; if(!d) return null; const it=items(d); const h=it.filter(i=>mk(f,i).h).length; return {h,n:it.length}; }
 function estadoSync(t){ $('sync1').textContent=t; $('sync2').textContent=t; }
 
 // ── Datos ──
 async function cargarRango(desde, hasta){
   try{
-    const [a,b] = await Promise.all([
+    const [a,b,e] = await Promise.all([
       sb.from('dias').select('fecha,datos').gte('fecha',desde).lte('fecha',hasta),
-      sb.from('marcas').select('fecha,item,hecho').gte('fecha',desde).lte('fecha',hasta)
+      sb.from('marcas').select('fecha,item,hecho,motivo').gte('fecha',desde).lte('fecha',hasta),
+      sb.from('eventos').select('fecha,nombre,emoji').gte('fecha',hoyIso())
     ]);
     if(a.error) throw a.error; if(b.error) throw b.error;
     for(const k of Object.keys(C.dias)) if(k>=desde && k<=hasta && !a.data.find(x=>x.fecha===k)) delete C.dias[k];
     a.data.forEach(r=>C.dias[r.fecha]=r.datos);
     const nuevas={};
-    b.data.forEach(r=>{ (nuevas[r.fecha] ||= {})[r.item]=r.hecho; });
+    b.data.forEach(r=>{ (nuevas[r.fecha] ||= {})[r.item]={h:r.hecho,mo:r.motivo||null}; });
     for(let d=deIso(desde); iso(d)<=hasta; d.setDate(d.getDate()+1)){ const f=iso(d); if(nuevas[f]) C.marcas[f]=nuevas[f]; else delete C.marcas[f]; }
-    // lo pendiente de subir manda sobre lo que viene del servidor
-    pend.forEach(p=>{ (C.marcas[p.fecha] ||= {})[p.item]=p.hecho; });
+    pend.forEach(p=>{ (C.marcas[p.fecha] ||= {})[p.item]={h:p.hecho,mo:p.motivo}; });
+    if(!e.error) C.eventos=e.data;
     guardar();
     estadoSync(pend.length ? `${pend.length} cambio(s) sin subir` : 'Sincronizado ✓');
-  }catch(e){ estadoSync('Sin conexión · usando lo guardado'); }
+  }catch(err){ estadoSync('Sin conexión · usando lo guardado'); }
 }
 async function subirPendientes(){
   if(!pend.length) return;
   const lote = pend.slice();
-  const {error} = await sb.from('marcas').upsert(lote.map(p=>({fecha:p.fecha,item:p.item,hecho:p.hecho,actualizado:new Date().toISOString()})));
+  const {error} = await sb.from('marcas').upsert(lote.map(p=>({fecha:p.fecha,item:p.item,hecho:p.hecho,motivo:p.motivo,actualizado:new Date().toISOString()})));
   if(!error){ pend = pend.filter(p=>!lote.includes(p)); guardar(); estadoSync('Sincronizado ✓'); }
   else estadoSync(`${pend.length} cambio(s) sin subir`);
 }
-function marcar(f, item){
-  const m = (C.marcas[f] ||= {}); const v = !m[item]; m[item]=v;
-  pend = pend.filter(p=>!(p.fecha===f && p.item===item)); pend.push({fecha:f,item,hecho:v});
-  guardar(); pintarDia(); subirPendientes();
+function poner(f, item, h, mo){
+  (C.marcas[f] ||= {})[item]={h,mo};
+  pend = pend.filter(p=>!(p.fecha===f && p.item===item)); pend.push({fecha:f,item,hecho:h,motivo:mo});
+  guardar(); pintarDia(false); subirPendientes();
 }
+const marcar = (f,item) => { const m=mk(f,item); poner(f,item,!m.h,null); };
+const addDias = (s,n) => { const d=deIso(s); d.setDate(d.getDate()+n); return iso(d); };
 function rangoMes(){ const a=new Date(mes); a.setDate(a.getDate()-7); const b=new Date(mes.getFullYear(),mes.getMonth()+1,7); return [iso(a),iso(b)]; }
-async function refrescar(){ await subirPendientes(); if(diaAbierto){ await cargarRango(diaAbierto,diaAbierto); pintarDia(); } else { await cargarRango(...rangoMes()); pintarMes(); } }
+async function refrescar(){ await subirPendientes(); if(diaAbierto){ await cargarRango(diaAbierto,diaAbierto); pintarDia(false); } else { await cargarRango(...rangoMes()); pintarMes(); } }
+
+// ── Cuenta atrás y resumen semanal ──
+function cuentaAtras(){
+  const hoy=deIso(hoyIso());
+  const h=(C.eventos||[]).filter(e=>e.fecha>=hoyIso()).sort((a,b)=>a.fecha<b.fecha?-1:1).map(e=>{
+    const n=Math.round((deIso(e.fecha)-hoy)/864e5);
+    return `<span class="${n<=4?'cerca':''}">${esc(e.emoji||'📝')} ${esc(e.nombre)} ${n===0?'¡hoy!':n===1?'mañana':`en ${n} días`}</span>`; }).join('');
+  $('cd1').innerHTML=h; $('cd2').innerHTML=h;
+}
+function minutosHechos(f){ const d=C.dias[f]; if(!d) return [0,0]; let hecho=0,total=0;
+  for(const b of d.bloques||[]) if(b.tareas?.length) for(const t of b.tareas){ const m=dur(t.m); total+=m; if(mk(f,t.id).h) hecho+=m; }
+  return [hecho,total]; }
+function resumenSemana(){
+  const hoy=hoyIso(); let h=0,t=0,ok=0,n=0;
+  for(let i=0;i<7;i++){ const f=addDias(hoy,-i); const p=progreso(f); if(!p) continue; const [a,b]=minutosHechos(f); h+=a; t+=b; n++; if(p.n && p.h/p.n>=.7) ok++; }
+  let racha=0; for(let i=0;i<60;i++){ const f=addDias(hoy,-i); const p=progreso(f); if(!p) continue; if(p.n && p.h/p.n>=.7) racha++; else if(i>0) break; }
+  $('sem').innerHTML = n ? `<div class="sem"><div class="tt">Últimos 7 días</div>
+    <div><b>${fmtMin(h)}</b><small>de estudio hechas</small></div>
+    <div><b>${t?Math.round(100*h/t):0}%</b><small>de lo planeado</small></div>
+    <div><b>${racha} 🔥</b><small>días seguidos ≥70%</small></div></div>` : '';
+}
 
 // ── Vistas ──
 function ver(v){ ['vLogin','vMes','vDia'].forEach(x=>$(x).classList.toggle('hidden',x!==v)); }
 function pintarMes(){
   $('mTit').textContent = `${MESES[mes.getMonth()]} ${mes.getFullYear()}`;
-  const hoy = iso(new Date());
+  const hoy = hoyIso();
   const ini = new Date(mes); ini.setDate(1-((mes.getDay()+6)%7));
+  const ev = new Set((C.eventos||[]).map(e=>e.fecha));
   let h='';
   for(let i=0;i<42;i++){
     const d=new Date(ini); d.setDate(ini.getDate()+i);
@@ -213,51 +281,102 @@ function pintarMes(){
     const f=iso(d), p=progreso(f);
     const cls=['d', d.getMonth()!==mes.getMonth()?'out':'', f===hoy?'today':'', p?'has':'', p&&p.n&&p.h===p.n?'full':''].join(' ');
     const bar = p ? `<span class="bar"><i style="width:${p.n?Math.round(100*p.h/p.n):0}%"></i></span>` : '<span class="nob"></span>';
-    h+=`<button class="${cls}" data-f="${f}" aria-label="${d.getDate()} de ${MESES[d.getMonth()]}${p?`, ${p.h} de ${p.n} hechos`:''}">${d.getDate()}${bar}</button>`;
+    h+=`<button class="${cls}" data-f="${f}" aria-label="${d.getDate()} de ${MESES[d.getMonth()]}${p?`, ${p.h} de ${p.n} hechos`:''}">${ev.has(f)?'<span class="ev">📝</span>':''}${d.getDate()}${bar}</button>`;
   }
-  $('grid').innerHTML=h;
+  $('grid').innerHTML=h; cuentaAtras(); resumenSemana();
 }
-function pintarDia(){
-  const f=diaAbierto, d=deIso(f), dia=C.dias[f], m=C.marcas[f]||{};
+function bloqueActual(dia){
+  const now=new Date(), m=now.getHours()*60+now.getMinutes(), bl=dia.bloques||[];
+  for(let i=0;i<bl.length;i++){ const a=aMin(bl[i].h); const b=aMin(bl[i].h2) ?? aMin(bl[i+1]?.h) ?? 24*60; if(a!=null && m>=a && m<b) return i; }
+  return -1;
+}
+function pintarDia(scroll){
+  const f=diaAbierto, d=deIso(f), dia=C.dias[f];
   $('dTit').textContent = `${DIAS[d.getDay()]} ${d.getDate()}`;
+  cuentaAtras();
   if(!dia){ $('dCont').innerHTML = `<div class="vacio"><b>🌙</b>Este día no tiene horario subido.</div>`; return; }
-  const p=progreso(f);
+  const p=progreso(f), esHoy=f===hoyIso(), act=esHoy?bloqueActual(dia):-1;
   let h = `${dia.kick?`<div class="kick">${esc(dia.kick)}</div>`:''}<h1>${esc(dia.titulo||'')}</h1>${dia.lead?`<p class="lead">${esc(dia.lead)}</p>`:''}`;
   if(dia.chips?.length) h+=`<div class="chips">${dia.chips.map(c=>`<span class="chip">${esc(c)}</span>`).join('')}</div>`;
   h+=`<div class="prog"><span class="bar"><i style="width:${p.n?Math.round(100*p.h/p.n):0}%"></i></span><span>${p.h}/${p.n}</span></div>`;
-  for(const b of dia.bloques||[]){
+  const now=new Date(), hm=`${now.getHours()}:${String(now.getMinutes()).padStart(2,'0')}`;
+  (dia.bloques||[]).forEach((b,bi)=>{
+    if(bi===act) h+=`<div class="ahora" id="ahora">Ahora · ${hm}</div>`;
     const conT = b.tareas?.length;
-    const hecho = conT ? b.tareas.every(t=>m[t.id]) : !!m[b.id];
-    const cls = ['card', b.tipo||'light', b.tipo==='blk'?(b.color||''):'', hecho?'done':'', conT?'':'solo'].join(' ');
+    const mb = mk(f,b.id);
+    const hecho = conT ? b.tareas.every(t=>mk(f,t.id).h) : mb.h;
+    const cls = ['card', b.tipo||'light', b.tipo==='blk'?(b.color||''):'', hecho?'done':'', conT?'':'solo', bi===act?'now':''].join(' ');
+    const acts = (id,txt,m)=>`<span class="acts">${dur(m)?`<button class="ab ${timerId()===f+'|'+id?'run':''}" data-tm="${id}" data-min="${dur(m)}" data-txt="${esc(txt)}" aria-label="Temporizador">▶</button>`:''}<button class="ab" data-no="${id}" aria-label="No lo hice">✕</button></span>`;
     h+=`<div class="row"><div class="t">${esc(b.h)}${b.h2?`<small>→ ${esc(b.h2)}</small>`:''}</div>
       <div class="${cls}" ${conT?'':`data-i="${b.id}" role="checkbox" aria-checked="${hecho}" tabindex="0"`}>
-      ${conT?'':`<span class="${hecho?'on':''}" style="display:contents"><span class="box"></span></span>`}
+      ${conT?'':`<span class="${mb.h?'on':''}" style="display:contents"><span class="box"></span></span>`}
       <div class="ic">${esc(b.ic)}</div><div class="bd">
-      ${conT&&(b.tag||b.du)?`<div class="hd"><span class="tag">${esc(b.tag)}</span>${b.du?`<span class="du">${esc(b.du)}</span>`:''}</div>`:(b.tag?`<div class="tag">${esc(b.tag)}</div>`:'')}<div class="ti">${esc(b.ti)}</div>${b.su?`<div class="su">${esc(b.su)}</div>`:''}
-      ${conT?`<ul class="tk">${b.tareas.map(t=>`<li class="${m[t.id]?'on':''}" data-i="${t.id}" role="checkbox" aria-checked="${!!m[t.id]}" tabindex="0"><span class="box"></span><span class="tx">${esc(t.t)}</span>${t.m?`<span class="m">${esc(t.m)}</span>`:''}</li>`).join('')}</ul>`:''}
-      ${b.donde?`<div class="where">📍 ${esc(b.donde)}</div>`:''}</div>${b.du&&!conT?`<div class="du">${esc(b.du)}</div>`:''}</div></div>`;
-  }
+      ${conT&&(b.tag||b.du)?`<div class="hd"><span class="tag">${esc(b.tag)}</span>${b.du?`<span class="du">${esc(b.du)}</span>`:''}</div>`:(b.tag?`<div class="tag">${esc(b.tag)}</div>`:'')}<div class="ti">${esc(b.ti)}${!conT&&mb.mo?`<span class="mot">${esc(mb.mo)}</span>`:''}</div>${b.su?`<div class="su">${esc(b.su)}</div>`:''}
+      ${conT?`<ul class="tk">${b.tareas.map(t=>{const m=mk(f,t.id);return `<li class="${m.h?'on':''} ${m.mo?'no':''}" data-i="${t.id}" role="checkbox" aria-checked="${m.h}" tabindex="0"><span class="box"></span><span class="tx">${esc(t.t)}${m.mo?`<span class="mot">✕ ${esc(m.mo)}</span>`:''}</span>${t.m?`<span class="m">${esc(t.m)}</span>`:''}${acts(t.id,t.t,t.m)}</li>`}).join('')}</ul>`:''}
+      ${b.donde?`<div class="where">📍 ${esc(b.donde)}</div>`:''}</div>${b.du&&!conT?`<div class="du">${esc(b.du)}</div>`:''}${conT?'':acts(b.id,b.ti,'')}</div></div>`;
+  });
   if(dia.notas?.length) h+=`<div class="notas">${dia.notas.map((n,i)=>`<div class="nota ${i===dia.notas.length-1&&dia.notas.length>1?'dk':''}">${esc(n)}</div>`).join('')}</div>`;
   $('dCont').innerHTML=h;
+  if(scroll && act>=0) setTimeout(()=>$('ahora')?.scrollIntoView({block:'center',behavior:'smooth'}),60);
 }
-async function abrirDia(f){ diaAbierto=f; ver('vDia'); pintarDia(); window.scrollTo(0,0); history.replaceState(null,'','#'+f); await cargarRango(f,f); pintarDia(); }
-async function abrirMes(){ diaAbierto=null; ver('vMes'); pintarMes(); history.replaceState(null,'',location.pathname); await cargarRango(...rangoMes()); pintarMes(); }
+async function abrirDia(f, scroll=true){ diaAbierto=f; ver('vDia'); pintarDia(false); if(!scroll) window.scrollTo(0,0); history.replaceState(null,'','#'+f); await cargarRango(f,f); pintarDia(scroll); }
+async function abrirMes(){ diaAbierto=null; ver('vMes'); pintarMes(); history.replaceState(null,'',location.pathname+'#mes'); await cargarRango(...rangoMes()); pintarMes(); }
+
+// ── «No lo hice» ──
+function hojaNo(f,item){
+  const m=mk(f,item);
+  $('sheet').innerHTML=`<div class="in"><h3>¿Por qué no lo hiciste?</h3><p>Se guarda para planear mejor los próximos días.</p>
+    ${MOTIVOS.map(x=>`<button class="op" data-mo="${esc(x)}">${esc(x)}</button>`).join('')}
+    ${m.mo?`<button class="op" data-mo="">Quitar el motivo</button>`:''}<button class="op x" data-mo="__x">Cancelar</button></div>`;
+  $('sheet').classList.remove('hidden');
+  $('sheet').onclick=e=>{ const b=e.target.closest('[data-mo]'); if(!b && e.target!==$('sheet')) return;
+    $('sheet').classList.add('hidden'); if(!b||b.dataset.mo==='__x') return; poner(f,item,false,b.dataset.mo||null); };
+}
+
+// ── Temporizador ──
+let T = JSON.parse(localStorage.getItem('md_timer')||'null'), tInt=null, avisado=false;
+const timerId = () => T ? T.f+'|'+T.item : '';
+function pitar(){ try{ const a=new (window.AudioContext||window.webkitAudioContext)(); [0,.35,.7].forEach(s=>{ const o=a.createOscillator(), g=a.createGain(); o.frequency.value=880; o.connect(g); g.connect(a.destination); g.gain.setValueAtTime(.25,a.currentTime+s); o.start(a.currentTime+s); o.stop(a.currentTime+s+.22); }); }catch(e){}
+  navigator.vibrate?.([300,150,300]);
+  try{ if(window.Notification && Notification.permission==='granted') new Notification('⏰ Tiempo', {body:T?.txt||''}); }catch(e){} }
+function tick(){
+  if(!T){ $('timer').classList.add('hidden'); clearInterval(tInt); tInt=null; return; }
+  const r=Math.round((T.fin-Date.now())/1000);
+  $('timer').classList.remove('hidden'); $('tn').textContent=T.txt;
+  if(r<=0){ $('tc').textContent='¡Hecho!'; $('timer').classList.add('fin'); $('tStop').textContent='Marcar ✓'; if(!avisado){ avisado=true; pitar(); } }
+  else { $('timer').classList.remove('fin'); $('tStop').textContent='Parar'; const m=Math.floor(r/60), s=r%60; $('tc').textContent=`${m}:${String(s).padStart(2,'0')}`; }
+}
+function iniciarTimer(f,item,min,txt){
+  if(T && timerId()===f+'|'+item){ pararTimer(false); return; }
+  T={f,item,txt,fin:Date.now()+min*60000}; avisado=false; localStorage.setItem('md_timer',JSON.stringify(T));
+  if(window.Notification && Notification.permission==='default') Notification.requestPermission().catch(()=>{});
+  if(!tInt) tInt=setInterval(tick,1000); tick(); if(diaAbierto) pintarDia(false);
+}
+function pararTimer(marcarHecho){
+  if(marcarHecho && T && !mk(T.f,T.item).h) poner(T.f,T.item,true,null);
+  T=null; localStorage.removeItem('md_timer'); tick(); if(diaAbierto) pintarDia(false);
+}
+$('tStop').onclick=()=>pararTimer($('timer').classList.contains('fin'));
+if(T){ avisado = Date.now()>T.fin; tInt=setInterval(tick,1000); tick(); }
 
 // ── Eventos ──
 $('mPrev').onclick=()=>{ mes.setMonth(mes.getMonth()-1); abrirMes(); };
 $('mNext').onclick=()=>{ mes.setMonth(mes.getMonth()+1); abrirMes(); };
-$('mHoy').onclick=()=>abrirDia(iso(new Date()));
-$('grid').onclick=e=>{ const b=e.target.closest('[data-f]'); if(b) abrirDia(b.dataset.f); };
+$('mHoy').onclick=()=>abrirDia(hoyIso());
+$('grid').onclick=e=>{ const b=e.target.closest('[data-f]'); if(b) abrirDia(b.dataset.f, b.dataset.f===hoyIso()); };
 $('dVolver').onclick=()=>{ const d=deIso(diaAbierto); mes=new Date(d.getFullYear(),d.getMonth(),1); abrirMes(); };
-const mover=n=>{ const d=deIso(diaAbierto); d.setDate(d.getDate()+n); abrirDia(iso(d)); };
+const mover=n=>{ abrirDia(addDias(diaAbierto,n), false); };
 $('dPrev').onclick=()=>mover(-1); $('dNext').onclick=()=>mover(1);
-$('dCont').addEventListener('click',e=>{ const x=e.target.closest('[data-i]'); if(x) marcar(diaAbierto,x.dataset.i); });
+$('dCont').addEventListener('click',e=>{
+  const tm=e.target.closest('[data-tm]'); if(tm){ e.stopPropagation(); iniciarTimer(diaAbierto,tm.dataset.tm,+tm.dataset.min,tm.dataset.txt); return; }
+  const no=e.target.closest('[data-no]'); if(no){ e.stopPropagation(); hojaNo(diaAbierto,no.dataset.no); return; }
+  const x=e.target.closest('[data-i]'); if(x) marcar(diaAbierto,x.dataset.i); });
 $('dCont').addEventListener('keydown',e=>{ if((e.key===' '||e.key==='Enter')&&e.target.dataset.i){ e.preventDefault(); marcar(diaAbierto,e.target.dataset.i); } });
-$('salir').onclick=async()=>{ await sb.auth.signOut(); localStorage.removeItem('md_cache'); location.reload(); };
+$('salir').onclick=async()=>{ await sb.auth.signOut(); localStorage.removeItem('md_cache2'); location.reload(); };
 $('fLogin').onsubmit=async e=>{ e.preventDefault(); $('lErr').textContent='';
   const {error}=await sb.auth.signInWithPassword({email:$('email').value.trim(),password:$('pass').value});
   if(error) $('lErr').textContent='No se ha podido entrar: '+error.message; else arrancar(); };
-document.addEventListener('visibilitychange',()=>{ if(!document.hidden) refrescar(); });
+document.addEventListener('visibilitychange',()=>{ if(!document.hidden){ refrescar(); tick(); } });
 addEventListener('online',refrescar);
 setInterval(()=>{ if(!document.hidden) refrescar(); },60000);
 
@@ -265,7 +384,10 @@ async function arrancar(){
   const {data:{session}} = await sb.auth.getSession();
   if(!session){ ver('vLogin'); return; }
   const f = location.hash.slice(1);
-  if(/^\d{4}-\d{2}-\d{2}$/.test(f)) abrirDia(f); else abrirMes();
+  cargarRango(addDias(hoyIso(),-60), hoyIso()).then(()=>{ if(!diaAbierto) pintarMes(); });
+  if(f==='mes') abrirMes();
+  else if(/^\d{4}-\d{2}-\d{2}$/.test(f)) abrirDia(f, f===hoyIso());
+  else abrirDia(hoyIso(), true);
 }
 arrancar();
 </script>
