@@ -132,6 +132,17 @@ li:active .box,.solo:active .box{transform:scale(.88)}
 .sheet .op{display:block;width:100%;text-align:left;padding:11px 12px;border:1px solid var(--line);border-radius:12px;margin-bottom:6px;font-size:14px;font-weight:600}
 .sheet .op.x{color:var(--mute);text-align:center;border:0}
 .wrap{padding-bottom:90px}
+
+@media (min-width:900px){
+  .wrap.ancho{max-width:1280px;padding:20px 28px 90px}
+  .ancho .blq{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:10px 16px;align-items:start}
+  .ancho .blq .row{margin:0}
+  .ancho .blq .ahora{grid-column:1/-1;margin:0}
+  .ancho .notas{grid-template-columns:1fr 1fr}
+  .ancho h1{font-size:26px}
+  .ancho .top{max-width:none}
+  #vMes{max-width:640px}
+}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -164,7 +175,7 @@ li:active .box,.solo:active .box{transform:scale(.88)}
   <button class="salir" id="salir">Cerrar sesión</button>
 </div>
 
-<div id="vDia" class="wrap hidden">
+<div id="vDia" class="wrap ancho hidden">
   <div class="top">
     <button class="ib" id="dVolver" aria-label="Volver al mes">▦</button>
     <h2 id="dTit"></h2>
@@ -301,6 +312,7 @@ function pintarDia(scroll){
   if(dia.chips?.length) h+=`<div class="chips">${dia.chips.map(c=>`<span class="chip">${esc(c)}</span>`).join('')}</div>`;
   h+=`<div class="prog"><span class="bar"><i style="width:${p.n?Math.round(100*p.h/p.n):0}%"></i></span><span>${p.h}/${p.n}</span></div>`;
   const now=new Date(), hm=`${now.getHours()}:${String(now.getMinutes()).padStart(2,'0')}`;
+  h+='<div class="blq">';
   (dia.bloques||[]).forEach((b,bi)=>{
     if(bi===act) h+=`<div class="ahora" id="ahora">Ahora · ${hm}</div>`;
     const conT = b.tareas?.length;
@@ -316,6 +328,7 @@ function pintarDia(scroll){
       ${conT?`<ul class="tk">${b.tareas.map(t=>{const m=mk(f,t.id);return `<li class="${m.h?'on':''} ${m.mo?'no':''}" data-i="${t.id}" role="checkbox" aria-checked="${m.h}" tabindex="0"><span class="box"></span><span class="tx">${esc(t.t)}${t.jid&&t.jid!=='falladas'?'<span class="jv" title="Cuenta en JARVIS">JARVIS</span>':''}${m.mo?`<span class="mot">✕ ${esc(m.mo)}</span>`:''}</span>${t.m?`<span class="m">${esc(t.m)}</span>`:''}${acts(t.id,t.t,t.m)}</li>`}).join('')}</ul>`:''}
       ${b.donde?`<div class="where">📍 ${esc(b.donde)}</div>`:''}</div>${b.du&&!conT?`<div class="du">${esc(b.du)}</div>`:''}${conT?'':acts(b.id,b.ti,'')}</div></div>`;
   });
+  h+='</div>';
   if(dia.notas?.length) h+=`<div class="notas">${dia.notas.map((n,i)=>`<div class="nota ${i===dia.notas.length-1&&dia.notas.length>1?'dk':''}">${esc(n)}</div>`).join('')}</div>`;
   $('dCont').innerHTML=h;
   if(scroll && act>=0) setTimeout(()=>$('ahora')?.scrollIntoView({block:'center',behavior:'smooth'}),60);
