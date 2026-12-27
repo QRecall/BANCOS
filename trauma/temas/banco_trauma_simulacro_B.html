@@ -1016,5 +1016,122 @@ function scDecorate(){
   setTimeout(check,1500); // por si ya había respuestas guardadas de otra sesión
 })();
 </script>
+<!-- QR-REPETIR v1 · repetir falladas con repaso espaciado (añadido 27-12-2026) -->
+<style>
+#rp{position:fixed;inset:0;z-index:9999;background:var(--bg);color:var(--txt);overflow-y:auto;display:none;-webkit-overflow-scrolling:touch}
+#rp.on{display:block}
+#rp .rp-in{max-width:760px;margin:0 auto;padding:14px 14px 40px}
+#rp .rp-top{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px;font-size:13px;color:var(--txt2)}
+#rp .rp-card{background:var(--surf);border:1px solid var(--bd);border-radius:12px;padding:16px}
+#rp .rp-q{font-size:15px;line-height:1.5;font-weight:600;margin-bottom:12px}
+#rp .rp-sec{font-size:12px;color:var(--txt2);margin-bottom:6px}
+#rp .rp-next{display:block;width:100%;margin-top:14px;padding:13px;font-size:15px;font-weight:700;border:0;border-radius:10px;background:var(--prog-fill);color:#fff;cursor:pointer}
+[data-theme="dark"] #rp .rp-next{color:#0f0f1a}
+#rp .rp-when{margin-top:10px;font-size:13px;color:var(--txt2)}
+#rp .opts{list-style:none;padding:0}
+#rp .opt{cursor:pointer}
+#rp .opt.done{cursor:default}
+.rp-btn{padding:8px 13px;font-size:12.5px;font-weight:700;border:1.5px solid var(--ko-bd);border-radius:8px;cursor:pointer;background:var(--ko-bg);color:var(--ko-t);white-space:nowrap}
+.rp-btn:disabled{opacity:.55;cursor:default}
+.rp-btn:focus-visible,#rp button:focus-visible{outline:2px solid var(--prog-fill);outline-offset:2px}
+</style>
+<div id="rp" role="dialog" aria-modal="true" aria-label="Repetir falladas"><div class="rp-in" id="rp-in"></div></div>
+<script>
+(function(){
+  /* Entra toda pregunta cuya última respuesta fue un fallo. Si la aciertas, vuelve a los 2 días y luego a los 5;
+     con tres aciertos seguidos deja de salir. El calendario va en su propia clave: no cambia el progreso guardado. */
+  var RK=KEY+'_rep',DIAS=[2,5],rep={},cola=[],cur=null,tot=0,hechas=0,bien=0,vistas={},ambito=null,foco=null;
+  try{rep=JSON.parse(localStorage.getItem(RK)||'{}')||{};}catch(e){rep={};}
+  function guarda(){try{localStorage.setItem(RK,JSON.stringify(rep));}catch(e){}}
+  function dia(k){var d=new Date();d.setHours(0,0,0,0);d.setDate(d.getDate()+(k||0));return d.getTime();}
+  function toca(sec){
+    var out=[];
+    SECS.forEach(function(s){
+      if((sec&&s!==sec)||!D[s])return;
+      D[s].forEach(function(q){
+        var id=s+'-'+q.n,a=state[id],r=rep[id];
+        if((a&&!a.r)||(r&&r.d<=dia(0)))out.push(id);
+      });
+    });
+    return out;
+  }
+  function luego(sec){return Object.keys(rep).filter(function(id){return findQ(id)&&(!sec||getSecFromQid(id)===sec)&&rep[id].d>dia(0)&&!(state[id]&&!state[id].r);});}
+  function pinta(b,sec){
+    var n=toca(sec).length,l=luego(sec).length;
+    b.disabled=!n;
+    b.textContent='🔁 Repetir falladas ('+n+')'+(!n&&l?' · '+l+' más adelante':'');
+  }
+  function botones(){document.querySelectorAll('.rp-btn[data-rp]').forEach(function(b){pinta(b,b.dataset.rp||null);});}
+  function crea(sec){
+    var b=document.createElement('button');b.type='button';b.className='rp-btn';b.dataset.rp=sec||'';
+    b.title='Te vuelve a preguntar las que fallaste. Las que aciertes vuelven a los 2 y a los 5 días.';
+    b.onclick=function(){abre(sec);};return b;
+  }
+  var ga=document.querySelector('.global-actions');if(ga)ga.insertBefore(crea(null),ga.firstChild);
+  document.querySelectorAll('.fbtn[id^="fb-"]').forEach(function(f){f.parentNode.insertBefore(crea(f.id.slice(3)),f.nextSibling);});
+
+  function abre(sec){
+    cola=shuffle(toca(sec));if(!cola.length)return;
+    ambito=sec;tot=cola.length;hechas=0;bien=0;vistas={};foco=document.activeElement;
+    document.getElementById('rp').classList.add('on');document.body.style.overflow='hidden';
+    sigue();
+  }
+  function cierra(){
+    document.getElementById('rp').classList.remove('on');document.body.style.overflow='';cur=null;
+    SECS.forEach(render);renderAll();
+    SECS.forEach(function(s){if(fFailed[s]){fFailed[s]=false;toggleFail(s);}});
+    updateScores();updateProg();
+    if(foco&&foco.focus)foco.focus();
+  }
+  function cab(){return '<div class="rp-top"><span>'+(hechas<tot?'Pregunta '+(hechas+1)+' de '+tot:'Las que has vuelto a fallar')+' · ✓ '+bien+'</span><button type="button" class="hbtn" id="rp-x" style="background:var(--hdr);color:var(--hdr-t)">✕ Salir</button></div>';}
+  function sigue(){
+    var box=document.getElementById('rp-in');
+    if(!cola.length){
+      var l=luego(ambito).length;cur=null;
+      box.innerHTML=cab().replace(/<span>[^]*?<\/span>/,'<span>Repaso terminado</span>')+'<div class="rp-card"><div class="rp-q">Has acertado '+bien+' de '+tot+' a la primera.</div><div>'+(l?l+(l===1?' pregunta volverá':' preguntas volverán')+' a salir en los próximos días. El botón te dirá cuándo toca.':'No queda ninguna pendiente.')+'</div><button type="button" class="rp-next" id="rp-n">Volver al banco</button></div>';
+      document.getElementById('rp-x').onclick=cierra;var f=document.getElementById('rp-n');f.onclick=cierra;f.focus();return;
+    }
+    var id=cola.shift(),q=findQ(id),s=getSecFromQid(id),m=META.secciones[s]||{},n=q.o.map(function(_,i){return i;});
+    cur={id:id,q:q,o:q.noShuffle?n:shuffle(n),fin:false};
+    box.innerHTML=cab()+'<div class="rp-card"><div class="rp-sec">'+(m.emoji?m.emoji+' ':'')+escH(m.label||s)+'</div><div class="rp-q">'+q.q+'</div>'+(q.img?imgHtml(q.img):'')
+      +'<ul class="opts">'+cur.o.map(function(i,p){return '<li class="opt" role="button" tabindex="0" data-p="'+(p+1)+'"><span class="onum">'+(p+1)+'.</span><span>'+q.o[i]+'</span></li>';}).join('')+'</ul><div id="rp-e"></div></div>';
+    document.getElementById('rp-x').onclick=cierra;
+    box.querySelectorAll('.opt').forEach(function(el){el.onclick=function(){resp(+el.dataset.p);};});
+    document.getElementById('rp').scrollTop=0;
+  }
+  function resp(p){
+    if(!cur||cur.fin||p<1||p>cur.o.length)return;cur.fin=true;
+    var q=cur.q,id=cur.id,nc=cur.o.indexOf(q.c-1)+1,ok=p===nc,primera=!vistas[id],r=rep[id]||{n:0},txt;
+    vistas[id]=1;if(primera){hechas++;if(ok)bien++;}
+    if(ok){
+      r.n=primera?(r.n||0)+1:0;
+      if(r.n>DIAS.length){delete rep[id];txt='Tres aciertos seguidos: ya no vuelve a salir.';}
+      else{var k=r.n?DIAS[r.n-1]:1;r.d=dia(k);rep[id]=r;txt=k===1?'Vuelve mañana.':'Vuelve dentro de '+k+' días.';}
+    }else{rep[id]={n:0,d:dia(0)};cola.push(id);failHist[id]=(failHist[id]||0)+1;txt='Te la vuelvo a preguntar al final.';}
+    if(!q.noShuffle)oOrd[id]=cur.o;
+    state[id]={c:p,r:ok};guarda();saveLocal();
+    document.querySelectorAll('#rp .opt').forEach(function(el,i){el.classList.add('done');if(i+1===nc)el.classList.add('correct');else if(i+1===p&&!ok)el.classList.add('wrong');});
+    document.getElementById('rp-e').innerHTML='<div class="expbox"><span class="et">'+(ok?'✓ Correcto':'✗ Incorrecto — Respuesta correcta: opción '+nc)+'</span>'+q.e+'</div><div class="rp-when">'+txt+'</div><button type="button" class="rp-next" id="rp-n">'+(cola.length?'Siguiente':'Terminar')+'</button>';
+    var b=document.getElementById('rp-n');b.onclick=sigue;b.focus({preventScroll:true});b.scrollIntoView({block:'nearest'});
+  }
+  document.addEventListener('keydown',function(e){
+    if(!document.getElementById('rp').classList.contains('on'))return;
+    e.stopImmediatePropagation();
+    var t=document.activeElement;
+    if(e.key==='Escape'){cierra();return;}
+    if(e.key>='1'&&e.key<='5'){resp(+e.key);return;}
+    if((e.key==='Enter'||e.key===' ')&&t&&t.classList.contains('opt')){e.preventDefault();resp(+t.dataset.p);}
+  },true);
+
+  /* Al reiniciar se borran las respuestas: antes se apuntan los fallos para no perderlos. */
+  function apunta(sec){Object.keys(state).forEach(function(id){if(!state[id].r&&(!sec||getSecFromQid(id)===sec))rep[id]={n:0,d:dia(0)};});guarda();}
+  var rs=resetSec,ra=resetAll,us=updateScores;
+  resetSec=function(s){apunta(s);rs(s);};
+  resetAll=function(){apunta(null);ra();};
+  updateScores=function(){us();botones();};
+  botones();
+})();
+</script>
+<!-- /QR-REPETIR -->
 </body>
 </html>
